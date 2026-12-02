@@ -29,9 +29,21 @@ NearMissDetails(exclusions) := concat("", [
     "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
 ])
 
+# The external guest user types, which risk remediation does not support and policies must exclude
+ExternalGuestTypes := "b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider"
+
+# Local guest users (internalGuest) can remediate risk, so they are not an external guest type
+ExternalAndLocalGuestTypes := $"{ExternalGuestTypes},internalGuest"
+
+ExternalGuestsExcluded := {
+    "GuestOrExternalUserTypes": ExternalGuestTypes,
+    "ExternalTenants": {"MembershipKind": "all"}
+}
+
 # Policy that requires risk remediation for high and medium user risk with sign-in frequency set to every time
 UserRiskPolicy := json.patch(ConditionalAccessPolicies, [
     {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium"]},
+    {"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers", "value": ExternalGuestsExcluded},
     {"op": "add", "path": "GrantControls/BuiltInControls", "value": ["riskRemediation"]},
     {"op": "add", "path": "GrantControls/Operator", "value": "AND"},
     {"op": "add", "path": "Conditions/SignInRiskLevels", "value": []},
@@ -544,50 +556,82 @@ test_AppExclusionConditions_Correct_V2 if {
 }
 
 # tests for guest user type exclusions
-test_GuestUserTypeExclusionConditions_Correct_V2 if {
+# The external guest user types must be excluded and never need a config exemption
+test_ExternalGuestsNotExcluded_Incorrect_V2 if {
+    CAP := json.patch(UserRiskPolicy, [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers", "value": null}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+test_ExternalGuestsPartiallyExcluded_Incorrect if {
     CAP := json.patch(UserRiskPolicy,
                 [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
                 "value": {
-                    "GuestOrExternalUserTypes": "b2bCollaborationGuest,internalGuest",
+                    "GuestOrExternalUserTypes": "b2bCollaborationGuest,b2bCollaborationMember",
+                    "ExternalTenants": {"MembershipKind": "all"}
+                }}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+# Excluding guests from only selected external organizations leaves other organizations in scope
+test_ExternalGuestsExcludedEnumeratedTenants_Incorrect if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
+                "value": {
+                    "GuestOrExternalUserTypes": ExternalGuestTypes,
+                    "ExternalTenants": {
+                        "MembershipKind": "enumerated",
+                        "Members": ["11111111-1111-1111-1111-111111111111"]
+                    }
+                }}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+test_ExternalGuestsExcludedNoExempt_Correct_V2 if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
+}
+
+# Local guest users can remediate risk, so excluding them is a normal exclusion that needs a config exemption
+test_LocalGuestExclusionNoExempt_Incorrect if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
+                "value": {
+                    "GuestOrExternalUserTypes": ExternalAndLocalGuestTypes,
+                    "ExternalTenants": {"MembershipKind": "all"}
+                }}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NearMissDetails("guest exclusions"), false) == true
+}
+
+test_LocalGuestExclusionExempt_Correct if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
+                "value": {
+                    "GuestOrExternalUserTypes": ExternalAndLocalGuestTypes,
                     "ExternalTenants": {"MembershipKind": "all"}
                 }}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.GuestUserTypes as [
-                            "b2bCollaborationGuest",
-                            "internalGuest"
-                        ]
-
-    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
-}
-
-# Guest and external user types never need a config exemption for MS.AAD.2.1v2
-test_GuestUserTypeExclusionNoExempt_Correct_V2 if {
-    CAP := json.patch(UserRiskPolicy,
-                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
-                "value": {
-                    "GuestOrExternalUserTypes": "b2bCollaborationGuest",
-                    "ExternalTenants": {"MembershipKind": "all"}
-                }}])
-
-    Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.service_plans as ServicePlans
-
-    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
-}
-
-test_AllGuestUserTypesExclusionNoExempt_Correct if {
-    CAP := json.patch(UserRiskPolicy,
-                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
-                "value": {
-                    "GuestOrExternalUserTypes": AllGuestTypes,
-                    "ExternalTenants": {"MembershipKind": "all"}
-                }}])
-
-    Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.GuestUserTypes as ["internalGuest"]
 
     TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
 }
@@ -1459,14 +1503,32 @@ test_AppExclusionExempt_Correct if {
     TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
 
-# Guest and external user types never need a config exemption for MS.AAD.2.5v1
-test_GuestUserTypeExclusionNoExempt_Correct_V4 if {
-    CAP := json.patch(MFAUserRiskPolicy,
-                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
-                "value": {
-                    "GuestOrExternalUserTypes": "b2bCollaborationGuest",
-                    "ExternalTenants": {"MembershipKind": "all"}
-                }}])
+# The external guest user types must be excluded from the MFA policy when it includes all users,
+# and never need a config exemption
+test_ExternalGuestsExcludedNoExempt_Correct_V4 if {
+    Output := aad.tests with input.conditional_access_policies as [MFAUserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
+
+    TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_ExternalGuestsNotExcludedAllUsers_Incorrect if {
+    CAP := json.patch(MFAUserRiskPolicy, [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers", "value": null}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
+
+    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+}
+
+# The guest exclusion is only available when all users are included
+test_ExternalGuestsNotExcludedSpecificUsers_Correct if {
+    CAP := json.patch(MFAUserRiskPolicyForUsers([ExemptUser]),
+                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers", "value": null}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
@@ -1476,11 +1538,11 @@ test_GuestUserTypeExclusionNoExempt_Correct_V4 if {
     TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
 
-test_GuestUserTypeExclusionExempt_Correct if {
+test_LocalGuestExclusionNoExempt_Incorrect_V4 if {
     CAP := json.patch(MFAUserRiskPolicy,
                 [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
                 "value": {
-                    "GuestOrExternalUserTypes": AllGuestTypes,
+                    "GuestOrExternalUserTypes": ExternalAndLocalGuestTypes,
                     "ExternalTenants": {"MembershipKind": "all"}
                 }}])
 
@@ -1489,7 +1551,7 @@ test_GuestUserTypeExclusionExempt_Correct if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
+    TestResult("MS.AAD.2.5v1", Output, NearMissDetails("guest exclusions"), false) == true
 }
 
 # The MFA policy must allow methods that are not phishing-resistant
@@ -1603,21 +1665,32 @@ test_ServicePlans_Incorrect_V2 if {
 #
 # Policy MS.AAD.2.6v1
 #--
-AllGuestTypes := "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider"
-
-# Policy that blocks all guest and external user types at high user risk
+# Policy that blocks all external guest user types at high user risk
 GuestBlockPolicy := json.patch(ConditionalAccessPolicies, [
     {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]},
     {"op": "add", "path": "Conditions/SignInRiskLevels", "value": []},
     {"op": "add", "path": "Conditions/Users/IncludeUsers", "value": []},
     {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers", "value": {
-        "GuestOrExternalUserTypes": AllGuestTypes,
+        "GuestOrExternalUserTypes": ExternalGuestTypes,
         "ExternalTenants": {"MembershipKind": "all"}
     }}
 ])
 
 test_GuestBlock_Correct if {
     Output := aad.tests with input.conditional_access_policies as [GuestBlockPolicy]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
+}
+
+# Local guest users can remediate risk, so the block policy does not need to include them but may
+test_GuestBlockIncludesLocalGuests_Correct if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers/GuestOrExternalUserTypes",
+        "value": ExternalAndLocalGuestTypes}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
     TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
@@ -1647,7 +1720,7 @@ test_GuestBlockNoGuestsTargeted_Incorrect if {
 test_GuestBlockMissingGuestType_Incorrect if {
     CAP := json.patch(GuestBlockPolicy, [
         {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers/GuestOrExternalUserTypes",
-        "value": "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser"}
+        "value": "b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser"}
     ])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]

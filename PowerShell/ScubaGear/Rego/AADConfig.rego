@@ -138,6 +138,43 @@ TargetsHighAndMediumUserRisk(policy) if {
     "medium" in policy.Conditions.UserRiskLevels
 }
 
+# "Require risk remediation" is not supported for external users (see MS.AAD.2.6v1). Local guest users
+# (internalGuest) are not in this set because their credentials live in the tenant and they can remediate.
+ExternalGuestUserTypes := {
+    "b2bCollaborationGuest",
+    "b2bCollaborationMember",
+    "b2bDirectConnectUser",
+    "otherExternalUser",
+    "serviceProvider",
+}
+
+# The policy excludes every external guest user type from all external Microsoft Entra organizations
+ExcludesExternalGuestUsers(policy) if {
+    Guests := object.get(policy.Conditions.Users, "ExcludeGuestsOrExternalUsers", null)
+    Guests != null
+    ExcludedTypes := ConvertToSet(split(Guests.GuestOrExternalUserTypes, ","))
+    count(ExternalGuestUserTypes - ExcludedTypes) == 0
+    # "enumerated" excludes only specific organizations, leaving guests from other organizations in scope
+    lower(Guests.ExternalTenants.MembershipKind) == "all"
+}
+
+# Excluding the external guest user types is part of the policy configuration and needs no exemption.
+# Excluding any other guest type (internalGuest) is a normal exclusion that must be in the config file.
+default OtherGuestExclusionsFullyExempt(_, _) := false
+
+OtherGuestExclusionsFullyExempt(Policy, _) := true if {
+    object.get(Policy.Conditions.Users, "ExcludeGuestsOrExternalUsers", null) == null
+}
+
+OtherGuestExclusionsFullyExempt(Policy, PolicyID) := true if {
+    Guests := object.get(Policy.Conditions.Users, "ExcludeGuestsOrExternalUsers", null)
+    Guests != null
+    OtherTypes := ConvertToSet(split(Guests.GuestOrExternalUserTypes, ",")) - ExternalGuestUserTypes
+    Allowed := ConvertToSet(object.get(
+        input, ["scuba_config", "Aad", PolicyID, "CapExclusions", "GuestUserTypes"], []))
+    count(OtherTypes - Allowed) == 0
+}
+
 # If policy matches basic conditions, special conditions,
 # & all exclusions are intentional, save the policy name
 RemediateUserRiskBaseCheck(policy) if {
@@ -149,6 +186,7 @@ RemediateUserRiskBaseCheck(policy) if {
     ###
 
     ### Conditional access checks specific to this policy
+    ExcludesExternalGuestUsers(policy)
     TargetsHighAndMediumUserRisk(policy)
     "riskRemediation" in policy.GrantControls.BuiltInControls
     # riskRemediation must be paired with a phishing-resistant authentication strength using AND
@@ -174,13 +212,14 @@ NoSignInRiskLevels(policy) if {
 }
 
 # Only match policies with user and group exclusions per the confile file.
-# Guest and external user types can always be excluded because "Require risk remediation" is
-# not supported for them (see MS.AAD.2.6v1), so no config exemption is needed for them.
+# The external guest user types must be excluded (see ExcludesExternalGuestUsers) and need no config
+# exemption, because "Require risk remediation" is not supported for them (see MS.AAD.2.6v1).
 RemediateUserRiskEval(policy) := result if {
     checks := [
         {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
+        {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
     ]
     result := CapEval(RemediateUserRiskBaseCheck(policy), checks)
 }
@@ -390,6 +429,17 @@ ExcludesNoPrimaryExemptions(policy) if {
     count(CoverageRequiredGroups & ExcludedGroups) == 0
 }
 
+# The external guest user types can only be excluded when "All users" is included. A policy that
+# includes only specific users and groups does not target them, so no exclusion is needed.
+ExternalGuestsExcludedWhenAllUsersIncluded(policy) if {
+    ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == false
+}
+
+ExternalGuestsExcludedWhenAllUsersIncluded(policy) if {
+    ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
+    ExcludesExternalGuestUsers(policy)
+}
+
 # If policy matches basic conditions, special conditions,
 # & all exclusions are intentional, save the policy name
 RemediateUserRiskMFABaseCheck(policy) if {
@@ -402,6 +452,7 @@ RemediateUserRiskMFABaseCheck(policy) if {
     ### Conditional access checks specific to this policy
     TargetsPrimaryExemptions(policy)
     ExcludesNoPrimaryExemptions(policy)
+    ExternalGuestsExcludedWhenAllUsersIncluded(policy)
     TargetsHighAndMediumUserRisk(policy)
     "riskRemediation" in policy.GrantControls.BuiltInControls
     # riskRemediation must be paired with an MFA authentication strength using AND
@@ -415,12 +466,13 @@ RemediateUserRiskMFABaseCheck(policy) if {
 }
 
 # Only match policies with user and group exclusions per the confile file.
-# Guest and external user types can always be excluded (see MS.AAD.2.1v2 and MS.AAD.2.6v1).
+# The external guest user types must be excluded when All users is included, and need no config exemption.
 RemediateUserRiskMFAEval(policy) := result if {
     checks := [
         {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
         {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
         {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+        {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
     ]
     result := CapEval(RemediateUserRiskMFABaseCheck(policy), checks)
 }
@@ -496,28 +548,21 @@ tests contains {
 # MS.AAD.2.6v1
 #--
 
-# "Require risk remediation" is not supported for guest and external users, so they
-# are blocked instead when detected as high user risk.
-AllGuestOrExternalUserTypes := {
-    "internalGuest",
-    "b2bCollaborationGuest",
-    "b2bCollaborationMember",
-    "b2bDirectConnectUser",
-    "otherExternalUser",
-    "serviceProvider",
-}
+# "Require risk remediation" is not supported for external users, so they are blocked
+# instead when detected as high user risk. Local guest users (internalGuest) can remediate and
+# are covered by MS.AAD.2.1v2 and MS.AAD.2.5v1, so they are not required here.
 
-# The policy targets all users, which includes every guest and external user type
+# The policy targets all users, which includes every external guest user type
 TargetsAllGuestsAndExternalUsers(policy) if {
     ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
 }
 
-# The policy includes every guest and external user type from all external Microsoft Entra organizations
+# The policy includes every external guest user type from all external Microsoft Entra organizations
 TargetsAllGuestsAndExternalUsers(policy) if {
     Guests := object.get(policy.Conditions.Users, "IncludeGuestsOrExternalUsers", null)
     Guests != null
     IncludedTypes := ConvertToSet(split(Guests.GuestOrExternalUserTypes, ","))
-    count(AllGuestOrExternalUserTypes - IncludedTypes) == 0
+    count(ExternalGuestUserTypes - IncludedTypes) == 0
     # "enumerated" targets only specific organizations, leaving guests from other organizations uncovered
     lower(Guests.ExternalTenants.MembershipKind) == "all"
 }

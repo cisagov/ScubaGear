@@ -125,7 +125,7 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
             @($requirements.conditions.userRiskLevels) | Should -Be @('high')
             $requirements.grantControls.builtInControls | Should -Contain 'block'
             $requirements.grantControls.builtInControls | Should -Not -Contain 'riskRemediation'
-            $entry.notes | Should -Match 'not supported for guest and external users'
+            $entry.notes | Should -Match 'not supported for external guest users'
         }
 
         It 'only lists policies in the baseline that exist in the config schema exclusion mappings' {
@@ -156,7 +156,21 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
             (Get-ScAActionClassification -PolicyAnalysis $analysis).Action | Should -Be 'NONE'
         }
 
-        It 'MS.AAD.2.1v2 and MS.AAD.2.5v1 always accept excluded guest and external user types' -ForEach @(
+        It 'MS.AAD.2.1v2 and MS.AAD.2.5v1 always accept excluded external guest user types' -ForEach @(
+            @{ ControlId = 'MS.AAD.2.1v2'; Strength = 'phishingResistant' }
+            @{ ControlId = 'MS.AAD.2.5v1'; Strength = 'mfa' }
+        ) {
+            $policy = New-RiskPolicy (Get-Variable $Strength -ValueOnly)
+            $policy.Conditions.Users | Add-Member -NotePropertyName ExcludeGuestsOrExternalUsers -NotePropertyValue ([pscustomobject]@{
+                GuestOrExternalUserTypes = 'b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider'
+            })
+            $analysis = Get-Analysis $ControlId $policy
+            $analysis.AllPolicies[0].Issues | Should -BeNullOrEmpty
+            $analysis.AllPolicies[0].MeetsCriteria | Should -BeTrue
+            $analysis.AllPolicies[0].DetectedExclusions.GuestUserTypes | Should -BeNullOrEmpty
+        }
+
+        It 'MS.AAD.2.1v2 and MS.AAD.2.5v1 still report an excluded local guest as a config exclusion' -ForEach @(
             @{ ControlId = 'MS.AAD.2.1v2'; Strength = 'phishingResistant' }
             @{ ControlId = 'MS.AAD.2.5v1'; Strength = 'mfa' }
         ) {
@@ -165,9 +179,8 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
                 GuestOrExternalUserTypes = 'b2bCollaborationGuest,internalGuest'
             })
             $analysis = Get-Analysis $ControlId $policy
-            $analysis.AllPolicies[0].Issues | Should -BeNullOrEmpty
-            $analysis.AllPolicies[0].MeetsCriteria | Should -BeTrue
-            $analysis.AllPolicies[0].DetectedExclusions.GuestUserTypes | Should -BeNullOrEmpty
+            @($analysis.AllPolicies[0].DetectedExclusions.GuestUserTypes) | Should -Be @('internalGuest')
+            $analysis.AllPolicies[0].MeetsCriteria | Should -BeFalse
         }
 
         It         'MS.AAD.2.5v1 flags a phishing-resistant-only strength as a setting issue' {

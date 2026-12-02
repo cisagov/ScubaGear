@@ -420,7 +420,10 @@
           "policyPath": "conditions.users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes",
           "valueKind": "csvOrArray",
           "requiresExclusionType": "CapExclusions",
-          "acceptedForControls": ["MS.AAD.2.1v2", "MS.AAD.2.5v1"],
+          "acceptedValuesByControl": {
+            "MS.AAD.2.1v2": ["b2bCollaborationGuest", "b2bCollaborationMember", "b2bDirectConnectUser", "otherExternalUser", "serviceProvider"],
+            "MS.AAD.2.5v1": ["b2bCollaborationGuest", "b2bCollaborationMember", "b2bDirectConnectUser", "otherExternalUser", "serviceProvider"]
+          },
           "suggestion": "If justified: Add to CapExclusions GuestUserTypes in ScubaConfig",
           "scopeRequirement": {
             "conditionPath": "conditions.users.includeUsers",

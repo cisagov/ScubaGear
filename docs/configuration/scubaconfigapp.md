@@ -26,8 +26,9 @@ Legacy policy IDs are mapped from `mappings\scuba-baseline-policy-migrations.csv
 `MS.AAD.2.1v1` becomes `MS.AAD.2.1v2`. A file that contains several legacy IDs is migrated entry
 by entry, so old keys are never chained into each other. If you carry over exemptions for
 `MS.AAD.2.1v2`, the policy must require phishing-resistant MFA and every exempted user or group
-must be targeted by a policy that meets `MS.AAD.2.5v1`. Guest and external user types are covered
-by `MS.AAD.2.6v1`, because risk remediation is not supported for them.
+must be targeted by a policy that meets `MS.AAD.2.5v1`. External guest user types are covered
+by `MS.AAD.2.6v1`, because risk remediation is not supported for them. Local guest users can
+remediate and stay in scope.
 
 ### Exemptions and dependent policies
 

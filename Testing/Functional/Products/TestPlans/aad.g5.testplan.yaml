@@ -115,7 +115,10 @@ TestPlan:
                     ExcludeGroups: []
                     IncludeRoles: []
                     ExcludeRoles: []
-                    ExcludeGuestsOrExternalUsers: null
+                    ExcludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
@@ -225,7 +228,10 @@ TestPlan:
                     ExcludeGroups: []
                     IncludeRoles: []
                     ExcludeRoles: []
-                    ExcludeGuestsOrExternalUsers: null
+                    ExcludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
@@ -290,7 +296,7 @@ TestPlan:
                     AuthenticationType: primaryAndSecondaryAuthentication
         Postconditions: []
         ExpectedResult: false
-      - TestDescription: MS.AAD.2.1v2 Compliant case - guest and external user types are excluded without a configuration exemption
+      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - not every external guest user type is excluded
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -306,7 +312,7 @@ TestPlan:
                     IncludeRoles: []
                     ExcludeRoles: []
                     ExcludeGuestsOrExternalUsers:
-                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      GuestOrExternalUserTypes: b2bCollaborationGuest
                       ExternalTenants:
                         MembershipKind: all
                   Applications:
@@ -328,7 +334,7 @@ TestPlan:
                     FrequencyInterval: everyTime
                     AuthenticationType: primaryAndSecondaryAuthentication
         Postconditions: []
-        ExpectedResult: true
+        ExpectedResult: false
       - TestDescription: MS.AAD.2.1v2 Non-Compliant case - authentication strength is combined with OR
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
@@ -622,7 +628,10 @@ TestPlan:
                     ExcludeGroups: []
                     IncludeRoles: []
                     ExcludeRoles: []
-                    ExcludeGuestsOrExternalUsers: null
+                    ExcludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
@@ -875,7 +884,7 @@ TestPlan:
         Postconditions: []
         ExpectedResult: false
 
-      - TestDescription: MS.AAD.2.5v1 Compliant case - guest and external user types are excluded without a configuration exemption
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - not every external guest user type is excluded
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -891,7 +900,7 @@ TestPlan:
                     IncludeRoles: []
                     ExcludeRoles: []
                     ExcludeGuestsOrExternalUsers:
-                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      GuestOrExternalUserTypes: b2bCollaborationGuest
                       ExternalTenants:
                         MembershipKind: all
                   Applications:
@@ -921,14 +930,15 @@ TestPlan:
                       Users:
                         - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
         Postconditions: []
-        ExpectedResult: true
+        ExpectedResult: false
 
-  # Guest and external users do not support risk remediation, so they are blocked at high user risk.
+  # External users do not support risk remediation, so they are blocked at high user risk.
+  # Local guest users can remediate risk and are covered by MS.AAD.2.1v2 and MS.AAD.2.5v1.
   # The MS.AAD.2.3v1 policy of the cached tenant is updated to build the block policy.
   - PolicyId: MS.AAD.2.6v1
     TestDriver: ScubaCached
     Tests:
-      - TestDescription: MS.AAD.2.6v1 Compliant case - all guest and external user types are blocked at high user risk
+      - TestDescription: MS.AAD.2.6v1 Compliant case - all external guest user types are blocked at high user risk
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -944,7 +954,7 @@ TestPlan:
                     IncludeRoles: []
                     ExcludeRoles: []
                     IncludeGuestsOrExternalUsers:
-                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      GuestOrExternalUserTypes: b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
                       ExternalTenants:
                         MembershipKind: all
                     ExcludeGuestsOrExternalUsers: null
@@ -1026,7 +1036,7 @@ TestPlan:
                     IncludeRoles: []
                     ExcludeRoles: []
                     IncludeGuestsOrExternalUsers:
-                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      GuestOrExternalUserTypes: b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
                       ExternalTenants:
                         MembershipKind: enumerated
                         Members:
@@ -1042,7 +1052,7 @@ TestPlan:
                     - block
         Postconditions: []
         ExpectedResult: false
-      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - not every guest and external user type is targeted
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - not every external guest user type is targeted
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
