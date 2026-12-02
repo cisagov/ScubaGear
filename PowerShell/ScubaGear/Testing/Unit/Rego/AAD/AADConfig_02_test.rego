@@ -630,24 +630,23 @@ SignInRiskPassword := json.patch(SignInRiskPasswordless, [
 
 SignInRiskPassedStr(Name) := concat("", [
     "1 conditional access policy(s) found that meet(s) all requirements:",
-    sprintf("<br/>%s. <a href='#caps'>View all CA policies</a>", [Name])
+    $"<br/>{Name}. <a href='#caps'>View all CA policies</a>"
 ])
 
 SignInRiskFailedStr :=
     "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
 
-SignInRiskNotTargetedStr(Prefix, Ids) := concat("", [
-    Prefix,
-    ". The following user(s) or group(s) are excluded from the MS.AAD.2.3v2 policy ",
-    "but not targeted by a policy that meets this requirement: ",
-    Ids,
-    ". <a href='#caps'>View all CA policies</a>"
+SignInRiskNotTargetedStr(Prefix, Ids) := $"{Prefix}. {SignInRiskNotTargetedMsg}: {Ids}. <a href='#caps'>View all CA policies</a>"
+
+SignInRiskNotTargetedMsg := concat("", [
+    "The following user(s) or group(s) are excluded from the MS.AAD.2.3v2 policy ",
+    "but not targeted by a policy that meets this requirement"
 ])
 
 SignInRiskNoLicenseStr :=
     "**NOTE: Your tenant does not have a Microsoft Entra ID P2 license, which is required for this feature**"
 
-SignInRiskNoLicenseCapStr := concat(". ", [SignInRiskNoLicenseStr, "<a href='#caps'>View all CA policies</a>"])
+SignInRiskNoLicenseCapStr := $"{SignInRiskNoLicenseStr}. <a href='#caps'>View all CA policies</a>"
 
 test_PasswordlessSignInRisk_Correct if {
     Output := aad.tests with input.conditional_access_policies as [SignInRiskPasswordless]
@@ -711,11 +710,15 @@ test_PasswordlessSignInRisk_ExemptGuestUserTypes_Correct if {
     TestResult("MS.AAD.2.3v2", Output, SignInRiskPassedStr("Test Policy"), true) == true
 }
 
-SignInRiskNearMissStr(Types) := concat("", [
+SignInRiskNearMissStr(Types) := $"{SignInRiskNearMissHead}{Types}{SignInRiskNearMissTail}"
+
+SignInRiskNearMissHead := concat("", [
     "0 conditional access policy(s) found that meet(s) all requirements.",
     " <br/><br/><strong>Near miss: </strong> Test Policy would pass if ",
-    "the config file is updated to include: ",
-    Types,
+    "the config file is updated to include: "
+])
+
+SignInRiskNearMissTail := concat("", [
     ". <a href='#caps'>View all CA policies</a>. ",
     "<a href=\"https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md\" ",
     "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",

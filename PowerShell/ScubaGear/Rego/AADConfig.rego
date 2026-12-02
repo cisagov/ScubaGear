@@ -452,11 +452,10 @@ PasswordSignInRiskDetails(Policies, Uncovered) := ReportDetailsArrayLicenseWarni
 } else := Details if {
     Count(Policies) == 0
     PasswordlessCoversAllUsers
-    Details := concat(". ", [
-        "No users or groups are excluded from the MS.AAD.2.3v2 policy, so a separate policy for password users is not required",
-        CAPLINK
-    ])
+    Details := $"{SignInRiskNotRequiredStr}. {CAPLINK}"
 } else := ReportDetailsArrayLicenseWarningCap(Policies, SignInRiskDescriptionStr)
+
+SignInRiskNotRequiredStr := "No users or groups are excluded from the MS.AAD.2.3v2 policy, so a separate policy for password users is not required"
 
 SignInRiskDescriptionStr := "conditional access policy(s) found that meet(s) all requirements"
 
