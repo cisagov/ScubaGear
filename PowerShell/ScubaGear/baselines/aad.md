@@ -346,8 +346,6 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
     <b>Local guest users</b>
     <b>Service provider users</b>
     <b>Other external users</b>
-  > <b>All external Microsoft Entra organizations</b>
-  (or <b>All users</b>)
 
   Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>
 
