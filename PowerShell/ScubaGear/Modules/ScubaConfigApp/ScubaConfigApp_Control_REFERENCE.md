@@ -46,7 +46,7 @@ These boolean fields toggle top-level app capabilities at startup.
 | `OnlineBaselineSchemaURL` | string | Raw URL to the published `ScubaBaselines.json` file in the ScubaGear schemas folder. Used exclusively when `PullOnlineBaselines` is `true`. |
 | `PolicyMigrationsCSVPath` | string | Relative path to the CSV file that defines legacy-to-current policy ID mappings |
 | `ConfigSchemaPath` | string | Relative path to `ScubaConfigSchema.json`. The app reads `schemaMetadata.policyExclusionRelationships` from it (parent policy -> dependent policies that read its exemptions, plus an explanatory note) |
-| `policyExemptionRelationships.exemptionFields` | string[] | Exclusion fields (for example `Users`, `Groups`, `GuestUserTypes`) that count as exemptions of a parent policy when the app warns that a dependent policy is omitted |
+| `policyExemptionRelationships.exemptionFields` | string[] | Exclusion fields (for example `Users`, `Groups`) that count as exemptions of a parent policy when the app warns that a dependent policy is omitted |
 
 ---
 

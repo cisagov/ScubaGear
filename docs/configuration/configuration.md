@@ -275,6 +275,7 @@ CapExclusions are supported for the following policies:
 - MS.AAD.2.1v2
 - MS.AAD.2.3v1
 - MS.AAD.2.5v1
+- MS.AAD.2.6v1
 - MS.AAD.3.1v1
 - MS.AAD.3.2v2
 - MS.AAD.3.6v1
@@ -282,7 +283,9 @@ CapExclusions are supported for the following policies:
 - MS.AAD.3.8v1
 - MS.AAD.3.9v1
 
-Users, groups, and guest user types exempted in `MS.AAD.2.1v2` do not have to use phishing-resistant MFA to remediate user risk, but they must be targeted by a conditional access policy that meets `MS.AAD.2.5v1`, which requires MFA. ScubaGear reads the `MS.AAD.2.1v2` exemptions from the configuration file when evaluating `MS.AAD.2.5v1`. `MS.AAD.2.5v1` is not applicable when no exempted principal needs MFA coverage. List the principals that need MFA coverage only under `MS.AAD.2.1v2`. A user, group, or guest user type that is intentionally excluded from **both** policies (for example, an emergency access account) is an approved exception: list it under `CapExclusions` for both `MS.AAD.2.1v2` and `MS.AAD.2.5v1`, and it does not need MFA coverage.
+Users and groups exempted in `MS.AAD.2.1v2` do not have to use phishing-resistant MFA to remediate user risk, but they must be targeted by a conditional access policy that meets `MS.AAD.2.5v1`, which requires MFA. ScubaGear reads the `MS.AAD.2.1v2` exemptions from the configuration file when evaluating `MS.AAD.2.5v1`. `MS.AAD.2.5v1` is not applicable when no exempted principal needs MFA coverage. List the principals that need MFA coverage only under `MS.AAD.2.1v2`. A user or group that is intentionally excluded from **both** policies (for example, an emergency access account) is an approved exception: list it under `CapExclusions` for both `MS.AAD.2.1v2` and `MS.AAD.2.5v1`, and it does not need MFA coverage.
+
+Microsoft Entra ID does not support the "Require risk remediation" grant control for guest and external users, so `MS.AAD.2.5v1` does not require MFA coverage for `GuestUserTypes` exempted in `MS.AAD.2.1v2`. Guest and external users are instead blocked at high and medium user risk by `MS.AAD.2.6v1`.
 
 ```yaml
 Aad:

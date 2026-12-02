@@ -25,12 +25,13 @@ before saving, especially when the file contained both versions.
 Legacy policy IDs are mapped from `mappings\scuba-baseline-policy-migrations.csv`; for example,
 `MS.AAD.2.1v1` becomes `MS.AAD.2.1v2`. A file that contains several legacy IDs is migrated entry
 by entry, so old keys are never chained into each other. If you carry over exemptions for
-`MS.AAD.2.1v2`, the policy must require phishing-resistant MFA and every exempted user, group, or
-guest user type must be targeted by a policy that meets `MS.AAD.2.5v1`.
+`MS.AAD.2.1v2`, the policy must require phishing-resistant MFA and every exempted user or group
+must be targeted by a policy that meets `MS.AAD.2.5v1`. Guest and external user types are covered
+by `MS.AAD.2.6v1`, because risk remediation is not supported for them.
 
 ### Exemptions and dependent policies
 
-`MS.AAD.2.5v1` reads the users, groups, and guest user types exempted from `MS.AAD.2.1v2`. On the
+`MS.AAD.2.5v1` reads the users and groups exempted from `MS.AAD.2.1v2`. On the
 **Exclusions** tab, the `MS.AAD.2.1v2` card explains this, and the `MS.AAD.2.5v1` card states that
 it reads the `MS.AAD.2.1v2` exemptions (exclusions added to `MS.AAD.2.5v1` apply only to its own
 policy). The notes come from `schemaMetadata.policyExclusionRelationships` in

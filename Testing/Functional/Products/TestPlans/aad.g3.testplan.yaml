@@ -16,7 +16,7 @@ TestPlan:
         Postconditions: []
         ExpectedResult: false
 
-  # No exemptions are configured for MS.AAD.2.1v2 in cached runs, so this policy is not applicable
+  # No exemptions are configured for MS.AAD.2.1v2 in the default cached run, so this policy is not applicable
   - PolicyId: MS.AAD.2.5v1
     TestDriver: ScubaCached
     Tests:
@@ -24,6 +24,26 @@ TestPlan:
         Preconditions: []
         Postconditions: []
         ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 No P2 license case - user exempted from MS.AAD.2.1v2
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+
+  - PolicyId: MS.AAD.2.6v1
+    TestDriver: ScubaCached
+    Tests:
+      - TestDescription: MS.AAD.2.6v1 No P2 license case
+        Preconditions: []
+        Postconditions: []
+        ExpectedResult: false
 
   - PolicyId: MS.AAD.7.4v1
     TestDriver: ScubaCached

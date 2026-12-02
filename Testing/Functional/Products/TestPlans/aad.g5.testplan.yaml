@@ -56,7 +56,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - block
@@ -81,7 +81,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - riskRemediation
@@ -119,7 +119,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - riskRemediation
@@ -136,7 +136,7 @@ TestPlan:
                     AuthenticationType: primaryAndSecondaryAuthentication
         Postconditions: []
         ExpectedResult: true
-      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - authentication strength is combined with OR
+      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - only high user risk is targeted
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -156,6 +156,160 @@ TestPlan:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
                   UserRiskLevels: ["high"]
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - only medium user risk is targeted
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["medium"]
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+        Postconditions: []
+        ExpectedResult: false
+      # The user excluded from this policy is exempted for MS.AAD.2.1v2 in the configuration file. MS.AAD.2.5v1
+      # then requires a separate MFA risk remediation policy that targets that user.
+      - TestDescription: MS.AAD.2.1v2 Compliant case - user excluded from the policy and exempted in the configuration file
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: ["49b4dcdf-1f90-41a7-9dd7-5e3c3609b425"]
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - user excluded from the policy but not exempted in the configuration file
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: ["49b4dcdf-1f90-41a7-9dd7-5e3c3609b425"]
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.1v2 Non-Compliant case - authentication strength is combined with OR
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - riskRemediation
@@ -191,7 +345,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                   SignInRiskLevels: ["high"]
                 GrantControls:
                   BuiltInControls:
@@ -204,6 +358,9 @@ TestPlan:
                   Operator: AND
                 SessionControls:
                   SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
         Postconditions: []
         ExpectedResult: false
       - TestDescription: MS.AAD.2.1v2 Non-Compliant case - authentication strength allows methods that are not phishing-resistant
@@ -225,7 +382,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - riskRemediation
@@ -262,7 +419,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["high", "medium"]
                 GrantControls:
                   BuiltInControls:
                     - mfa
@@ -329,9 +486,9 @@ TestPlan:
         Postconditions: []
         ExpectedResult: true
 
-  # No exemptions are configured for MS.AAD.2.1v2 in cached runs, so this policy is not applicable.
-  # The applicable cases (exemptions targeted, not targeted, MFA strength) are covered by the Rego unit tests
-  # because Invoke-SCuBACached does not accept a configuration file.
+  # MS.AAD.2.5v1 only applies when users or groups are exempted from MS.AAD.2.1v2 in the configuration file.
+  # Cached runs take the configuration from the provider export, so the exemptions are set with UpdateProviderExport.
+  # The MFA policy is built by updating the MS.AAD.2.3v1 policy of the cached tenant.
   - PolicyId: MS.AAD.2.5v1
     TestDriver: ScubaCached
     Tests:
@@ -339,6 +496,525 @@ TestPlan:
         Preconditions: []
         Postconditions: []
         ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 Not-applicable case - exemption approved for both MS.AAD.2.1v2 and MS.AAD.2.5v1
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+                  MS.AAD.2.5v1:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 Not-applicable case - only guest user types are exempted from MS.AAD.2.1v2
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      GuestUserTypes:
+                        - b2bCollaborationGuest
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 Compliant case - exempted user is targeted by an MFA risk remediation policy
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["49b4dcdf-1f90-41a7-9dd7-5e3c3609b425"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 Compliant case - MFA risk remediation policy targets all users
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - exempted user is not targeted by the MFA policy
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["65fea286-22d3-42f9-b4ca-93a6f75817d4"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - exempted user is excluded from the MFA policy
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: ["49b4dcdf-1f90-41a7-9dd7-5e3c3609b425"]
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - only high user risk is targeted
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - authentication strength allows only phishing-resistant methods
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.5v1 Non-Compliant case - sign-in frequency is not every time
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: timeBased
+                    Type: hours
+                    Value: 4
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: false
+
+  # Guest and external users do not support risk remediation, so they are blocked at high or medium user risk.
+  # The MS.AAD.2.3v1 policy of the cached tenant is updated to build the block policy.
+  - PolicyId: MS.AAD.2.6v1
+    TestDriver: ScubaCached
+    Tests:
+      - TestDescription: MS.AAD.2.6v1 Compliant case - all guest and external user types are blocked at high and medium user risk
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: []
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    IncludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.6v1 Compliant case - all users are blocked at high and medium user risk
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - only selected external organizations are targeted
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: []
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    IncludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: enumerated
+                        Members:
+                          - 11111111-1111-1111-1111-111111111111
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - not every guest and external user type is targeted
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: []
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    IncludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: b2bCollaborationGuest
+                      ExternalTenants:
+                        MembershipKind: all
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - only high user risk is targeted
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - risk remediation is used instead of blocking
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                  Operator: AND
+        Postconditions: []
+        ExpectedResult: false
 
   - PolicyId: MS.AAD.7.4v1
     TestDriver: ScubaCached

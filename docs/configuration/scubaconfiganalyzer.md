@@ -157,11 +157,13 @@ explains that instead and points you at the remediation steps.
 
 #### Exemptions that a second policy must cover (MS.AAD.2.1v2 and MS.AAD.2.5v1)
 
-Some controls are linked: the users, groups, and guest user types you **exempt** from
+Some controls are linked: the users and groups you **exempt** from
 `MS.AAD.2.1v2` (phishing-resistant risk remediation) must be targeted by a second Conditional
 Access policy that meets `MS.AAD.2.5v1` (risk remediation with MFA). `MS.AAD.2.5v1` reads those
 exemptions from the `MS.AAD.2.1v2` section of the configuration, so do not repeat them under
-`MS.AAD.2.5v1`. The relationship is defined in `schemaMetadata.policyExclusionRelationships` of
+`MS.AAD.2.5v1`. Guest and external user types are not part of this relationship because risk
+remediation is not supported for them; `MS.AAD.2.6v1` blocks them at high and medium user risk.
+The relationship is defined in `schemaMetadata.policyExclusionRelationships` of
 `ScubaConfigSchema.json`.
 
 When the analyzer suggests exemptions for such a control, it adds a **Follow-up** recommendation
