@@ -23,7 +23,7 @@ NearMissDetails(exclusions) := concat("", [
     "0 conditional access policy(s) found that meet(s) all requirements.",
     " <br/><br/><strong>Near miss: </strong> Test Policy would pass if ",
     "the config file is updated to include:",
-    sprintf(" %s. <a href='#caps'>View all CA policies</a>. ", [exclusions]),
+    $" {exclusions}. <a href='#caps'>View all CA policies</a>. ",
     "<a href=\"https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md\" ",
     "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
     "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
