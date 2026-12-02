@@ -298,6 +298,10 @@ function Get-ScAPolicyAnalysis {
             # A detector may only apply to a specific exclusion field (e.g. CapExclusions).
             $typeSupported = (-not $det.requiresExclusionType) -or ($exclusionField -eq [string]$det.requiresExclusionType)
 
+            # Some detectors never apply to specific controls (e.g. guest exclusions on the user risk
+            # remediation policies, which Microsoft Entra ID cannot enforce for guests).
+            if ($det.acceptedForControls -and @($det.acceptedForControls) -contains $ControlId) { continue }
+
             # Some detectors only fire when the baseline requires a particular scope
             # (e.g. "all users"): skip this detector when that gate isn't met.
             if ($det.scopeRequirement) {

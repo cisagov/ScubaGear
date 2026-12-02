@@ -420,6 +420,7 @@
           "policyPath": "conditions.users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes",
           "valueKind": "csvOrArray",
           "requiresExclusionType": "CapExclusions",
+          "acceptedForControls": ["MS.AAD.2.1v2", "MS.AAD.2.5v1"],
           "suggestion": "If justified: Add to CapExclusions GuestUserTypes in ScubaConfig",
           "scopeRequirement": {
             "conditionPath": "conditions.users.includeUsers",

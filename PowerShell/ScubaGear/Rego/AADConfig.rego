@@ -173,13 +173,14 @@ NoSignInRiskLevels(policy) if {
     not "SignInRiskLevels" in object.keys(policy.Conditions)
 }
 
-# Only match policies with user and group exclusions per the confile file
+# Only match policies with user and group exclusions per the confile file.
+# Guest and external user types can always be excluded because "Require risk remediation" is
+# not supported for them (see MS.AAD.2.6v1), so no config exemption is needed for them.
 RemediateUserRiskEval(policy) := result if {
     checks := [
         {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
-        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
     ]
     result := CapEval(RemediateUserRiskBaseCheck(policy), checks)
 }
@@ -413,13 +414,13 @@ RemediateUserRiskMFABaseCheck(policy) if {
     ###
 }
 
-# Only match policies with user and group exclusions per the confile file
+# Only match policies with user and group exclusions per the confile file.
+# Guest and external user types can always be excluded (see MS.AAD.2.1v2 and MS.AAD.2.6v1).
 RemediateUserRiskMFAEval(policy) := result if {
     checks := [
         {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
         {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
         {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
     ]
     result := CapEval(RemediateUserRiskMFABaseCheck(policy), checks)
 }

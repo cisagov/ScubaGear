@@ -290,6 +290,45 @@ TestPlan:
                     AuthenticationType: primaryAndSecondaryAuthentication
         Postconditions: []
         ExpectedResult: false
+      - TestDescription: MS.AAD.2.1v2 Compliant case - guest and external user types are excluded without a configuration exemption
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - windowsHelloForBusiness
+                      - fido2
+                      - x509CertificateMultiFactor
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+        Postconditions: []
+        ExpectedResult: true
       - TestDescription: MS.AAD.2.1v2 Non-Compliant case - authentication strength is combined with OR
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
@@ -835,6 +874,54 @@ TestPlan:
                         - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
         Postconditions: []
         ExpectedResult: false
+
+      - TestDescription: MS.AAD.2.5v1 Compliant case - guest and external user types are excluded without a configuration exemption
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers:
+                      GuestOrExternalUserTypes: internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider
+                      ExternalTenants:
+                        MembershipKind: all
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high", "medium"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - riskRemediation
+                  AuthenticationStrength:
+                    AllowedCombinations:
+                      - password,microsoftAuthenticatorPush
+                      - password,softwareOath
+                  Operator: AND
+                SessionControls:
+                  SignInFrequency:
+                    IsEnabled: true
+                    FrequencyInterval: everyTime
+                    AuthenticationType: primaryAndSecondaryAuthentication
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                scuba_config.Aad:
+                  MS.AAD.2.1v2:
+                    CapExclusions:
+                      Users:
+                        - 49b4dcdf-1f90-41a7-9dd7-5e3c3609b425
+        Postconditions: []
+        ExpectedResult: true
 
   # Guest and external users do not support risk remediation, so they are blocked at high or medium user risk.
   # The MS.AAD.2.3v1 policy of the cached tenant is updated to build the block policy.

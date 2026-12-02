@@ -563,7 +563,8 @@ test_GuestUserTypeExclusionConditions_Correct_V2 if {
     TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
 }
 
-test_GuestUserTypeExclusionNoExempt_Incorrect_V2 if {
+# Guest and external user types never need a config exemption for MS.AAD.2.1v2
+test_GuestUserTypeExclusionNoExempt_Correct_V2 if {
     CAP := json.patch(UserRiskPolicy,
                 [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
                 "value": {
@@ -574,7 +575,21 @@ test_GuestUserTypeExclusionNoExempt_Incorrect_V2 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NearMissDetails("guest exclusions"), false) == true
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_AllGuestUserTypesExclusionNoExempt_Correct if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
+                "value": {
+                    "GuestOrExternalUserTypes": AllGuestTypes,
+                    "ExternalTenants": {"MembershipKind": "all"}
+                }}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
 }
 #--
 
@@ -1444,7 +1459,8 @@ test_AppExclusionExempt_Correct if {
     TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
 
-test_GuestUserTypeExclusionNoExempt_Incorrect_V4 if {
+# Guest and external user types never need a config exemption for MS.AAD.2.5v1
+test_GuestUserTypeExclusionNoExempt_Correct_V4 if {
     CAP := json.patch(MFAUserRiskPolicy,
                 [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
                 "value": {
@@ -1457,14 +1473,14 @@ test_GuestUserTypeExclusionNoExempt_Incorrect_V4 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NearMissDetails("guest exclusions"), false) == true
+    TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
 
 test_GuestUserTypeExclusionExempt_Correct if {
     CAP := json.patch(MFAUserRiskPolicy,
                 [{"op": "add", "path": "Conditions/Users/ExcludeGuestsOrExternalUsers",
                 "value": {
-                    "GuestOrExternalUserTypes": "b2bCollaborationGuest",
+                    "GuestOrExternalUserTypes": AllGuestTypes,
                     "ExternalTenants": {"MembershipKind": "all"}
                 }}])
 
@@ -1472,8 +1488,6 @@ test_GuestUserTypeExclusionExempt_Correct if {
                         with input.service_plans as ServicePlans
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
-                        with input.scuba_config.Aad["MS.AAD.2.5v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.2.5v1"].CapExclusions.GuestUserTypes as ["b2bCollaborationGuest"]
 
     TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
