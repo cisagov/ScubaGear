@@ -40,7 +40,7 @@ Describe -Tag 'Helpers' -Name 'ScubaConfigApp policy exemption relationships (pa
             }
             @($control.policyExemptionRelationships.exemptionFields) | Should -Contain 'Users'
             @($control.policyExemptionRelationships.exemptionFields) | Should -Contain 'Groups'
-            @($control.policyExemptionRelationships.exemptionFields) | Should -Contain 'GuestUserTypes'
+            @($control.policyExemptionRelationships.exemptionFields) | Should -Not -Contain 'GuestUserTypes'
         }
 
         It 'does not hardcode the related policy ids in the helper code' {
@@ -131,7 +131,6 @@ Describe -Tag 'Helpers' -Name 'ScubaConfigApp policy exemption relationships (pa
         It 'warns when the parent has <Field> exemptions and the dependent is omitted' -ForEach @(
             @{ Field = 'Users';          Values = @('11111111-1111-1111-1111-111111111111') }
             @{ Field = 'Groups';         Values = @('22222222-2222-2222-2222-222222222222') }
-            @{ Field = 'GuestUserTypes'; Values = @('b2bCollaborationGuest') }
         ) {
             InModuleScope ScubaConfigAppCommonUIHelper -Parameters @{ Field = $Field; Values = $Values; relationship = $relationship } {
                 param($Field, $Values, $relationship)
@@ -170,7 +169,7 @@ Describe -Tag 'Helpers' -Name 'ScubaConfigApp policy exemption relationships (pa
 
         It 'ignores exclusion fields that are not exemptions of principals' {
             InModuleScope ScubaConfigAppCommonUIHelper {
-                $script:syncHash.ExclusionData['Aad'] = [ordered]@{ 'MS.AAD.2.1v2' = [ordered]@{ CapExclusions = [ordered]@{ Applications = @('app1') } } }
+                $script:syncHash.ExclusionData['Aad'] = [ordered]@{ 'MS.AAD.2.1v2' = [ordered]@{ CapExclusions = [ordered]@{ Applications = @('app1'); GuestUserTypes = @('b2bCollaborationGuest') } } }
                                                 $script:syncHash.OmissionData['Aad'] = [ordered]@{ OmitPolicy = [ordered]@{ 'MS.AAD.2.5v1' = [ordered]@{ Rationale = 'not needed' } } }
                 @(Get-PolicyExemptionDependencyWarning).Count | Should -Be 0
             }

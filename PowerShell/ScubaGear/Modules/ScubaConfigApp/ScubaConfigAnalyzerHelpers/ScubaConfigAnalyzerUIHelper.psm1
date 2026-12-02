@@ -286,7 +286,7 @@ function New-ScubaAnalyzerControlYamlText {
         }
     }
     # A parent control's exemptions must also be targeted by its dependent policy: add that policy's stub.
-    if ($didEmit) { [void]$sb.Append((Get-ScAYamlDependentStub -ControlId $Finding.ControlId)) }
+    if ($didEmit) { [void]$sb.Append((Get-DependentPolicyYamlStub -ControlId $Finding.ControlId)) }
     return $sb.ToString()
 }
 

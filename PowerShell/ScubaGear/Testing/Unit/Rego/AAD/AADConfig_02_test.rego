@@ -29,8 +29,9 @@ NearMissDetails(exclusions) := concat("", [
     "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
 ])
 
-# Policy that requires risk remediation for high user risk with sign-in frequency set to every time
+# Policy that requires risk remediation for high and medium user risk with sign-in frequency set to every time
 UserRiskPolicy := json.patch(ConditionalAccessPolicies, [
+    {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium"]},
     {"op": "add", "path": "GrantControls/BuiltInControls", "value": ["riskRemediation"]},
     {"op": "add", "path": "GrantControls/Operator", "value": "AND"},
     {"op": "add", "path": "Conditions/SignInRiskLevels", "value": []},
@@ -473,6 +474,49 @@ test_UserRiskLevels_Incorrect if {
                         with input.service_plans as ServicePlans
 
     TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+# Both high and medium user risk must be targeted by the same policy
+test_UserRiskLevelsHighOnly_Incorrect if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+test_UserRiskLevelsMediumOnly_Incorrect if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["medium"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+test_UserRiskLevelsSeparatePolicies_Incorrect if {
+    HighCAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]}])
+    MediumCAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["medium"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [HighCAP, MediumCAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+}
+
+test_UserRiskLevelsExtra_Correct if {
+    CAP := json.patch(UserRiskPolicy,
+                [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium", "low"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
 }
 
 test_ServicePlans_Incorrect if {
@@ -1138,7 +1182,7 @@ MFAUserRiskPolicyForUsers(users) := json.patch(MFAUserRiskPolicy, [
 ])
 
 NotApplicableDetails := concat(" ", [
-    "This policy is only applicable if users, groups, or guest user types are exempted from MS.AAD.2.1v2",
+    "This policy is only applicable if users or groups are exempted from MS.AAD.2.1v2",
     "in the configuration file without also being exempted from MS.AAD.2.5v1. See %v for more info"
 ])
 
@@ -1189,29 +1233,15 @@ test_ExemptGroupTargeted_Correct if {
     TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
 }
 
-test_ExemptGuestTypesTargeted_Correct if {
-    CAP := json.patch(MFAUserRiskPolicyForUsers([]),
-                [{"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers",
-                "value": {
-                    "GuestOrExternalUserTypes": "b2bCollaborationGuest,internalGuest",
-                    "ExternalTenants": {"MembershipKind": "all"}
-                }}])
-
-    Output := aad.tests with input.conditional_access_policies as [CAP]
+# Guest and external user types exempted from MS.AAD.2.1v2 do not require MFA coverage;
+# they are covered by MS.AAD.2.6v1 instead
+test_ExemptGuestTypesNoMFACoverageRequired_NotApplicable if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
                         with input.service_plans as ServicePlans
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.GuestUserTypes as ["b2bCollaborationGuest"]
 
-    TestResult("MS.AAD.2.5v1", Output, MeetsRequirementsDetails, true) == true
-}
-
-test_ExemptGuestTypesNotTargeted_Incorrect if {
-    Output := aad.tests with input.conditional_access_policies as [MFAUserRiskPolicyForUsers([ExemptUser])]
-                        with input.service_plans as ServicePlans
-                        with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.GuestUserTypes as ["b2bCollaborationGuest"]
-
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    TestResult("MS.AAD.2.5v1", Output, CheckedSkippedDetails("MS.AAD.2.5v1", NotApplicableDetails), true) == true
 }
 
 test_NoMFAPolicy_Incorrect if {
@@ -1293,17 +1323,6 @@ test_ExemptGroupApprovedInBoth_NotApplicable if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Groups as [ExemptGroup]
                         with input.scuba_config.Aad["MS.AAD.2.5v1"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.5v1"].CapExclusions.Groups as [ExemptGroup]
-
-    TestResult("MS.AAD.2.5v1", Output, CheckedSkippedDetails("MS.AAD.2.5v1", NotApplicableDetails), true) == true
-}
-
-test_ExemptGuestTypeApprovedInBoth_NotApplicable if {
-    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
-                        with input.service_plans as ServicePlans
-                        with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.GuestUserTypes as ["b2bCollaborationGuest"]
-                        with input.scuba_config.Aad["MS.AAD.2.5v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.2.5v1"].CapExclusions.GuestUserTypes as ["b2bCollaborationGuest"]
 
     TestResult("MS.AAD.2.5v1", Output, CheckedSkippedDetails("MS.AAD.2.5v1", NotApplicableDetails), true) == true
 }
@@ -1564,5 +1583,177 @@ test_ServicePlans_Incorrect_V2 if {
         " <a href='#caps'>View all CA policies</a>"
     ])
     TestResult("MS.AAD.2.5v1", Output, ReportDetailStr, false) == true
+}
+#--
+
+#
+# Policy MS.AAD.2.6v1
+#--
+AllGuestTypes := "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider"
+
+# Policy that blocks all guest and external user types at high or medium user risk
+GuestBlockPolicy := json.patch(ConditionalAccessPolicies, [
+    {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium"]},
+    {"op": "add", "path": "Conditions/SignInRiskLevels", "value": []},
+    {"op": "add", "path": "Conditions/Users/IncludeUsers", "value": []},
+    {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers", "value": {
+        "GuestOrExternalUserTypes": AllGuestTypes,
+        "ExternalTenants": {"MembershipKind": "all"}
+    }}
+])
+
+test_GuestBlock_Correct if {
+    Output := aad.tests with input.conditional_access_policies as [GuestBlockPolicy]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_GuestBlockAllUsers_Correct if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Users/IncludeUsers", "value": ["All"]},
+        {"op": "remove", "path": "Conditions/Users/IncludeGuestsOrExternalUsers"}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_GuestBlockNoGuestsTargeted_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "remove", "path": "Conditions/Users/IncludeGuestsOrExternalUsers"}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockMissingGuestType_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers/GuestOrExternalUserTypes",
+        "value": "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser"}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+# Guests from only selected external organizations leave other organizations uncovered
+test_GuestBlockEnumeratedTenants_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers/ExternalTenants", "value": {
+            "MembershipKind": "enumerated",
+            "Members": ["11111111-1111-1111-1111-111111111111"]
+        }}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockHighOnly_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockMediumOnly_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["medium"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockRiskRemediation_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "GrantControls/BuiltInControls", "value": ["riskRemediation"]}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockSignInRiskSet_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/SignInRiskLevels", "value": ["high"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockIncludeApplications_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Applications/IncludeApplications", "value": ["Office365"]}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockExcludeRoles_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [
+        {"op": "add", "path": "Conditions/Users/ExcludeRoles", "value": ["62e90394-69f5-4237-9190-012177145e10"]}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockState_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "State", "value": "disabled"}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}
+
+test_GuestBlockUserExclusionNoExempt_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": [ExemptUser]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NearMissDetails("user exclusions"), false) == true
+}
+
+test_GuestBlockUserExclusionExempt_Correct if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": [ExemptUser]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.2.6v1"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.2.6v1"].CapExclusions.Users as [ExemptUser]
+
+    TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_GuestBlockServicePlans_Incorrect if {
+    Output := aad.tests with input.conditional_access_policies as [GuestBlockPolicy]
+                        with input.service_plans as [ServicePlans[0]]
+
+    ReportDetailStr := concat("", [
+        "**NOTE: Your tenant does not have a Microsoft Entra ID P2 license, which is required for this feature**.",
+        " <a href='#caps'>View all CA policies</a>"
+    ])
+    TestResult("MS.AAD.2.6v1", Output, ReportDetailStr, false) == true
 }
 #--

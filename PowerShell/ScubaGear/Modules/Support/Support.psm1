@@ -1617,8 +1617,8 @@ function New-SCuBAConfig {
     exclusion sections, e.g., MS.AAD.1.1v1. When omitted, every exclusion-supporting policy for the
     selected products is generated. Tab completion is available and is populated from the ScubaGear
     configuration schema. Policies whose assessment reads another policy's exemptions are generated
-    together with that policy: requesting MS.AAD.2.1v2 also generates MS.AAD.2.5v1, because the users,
-    groups, and guest user types exempted from MS.AAD.2.1v2 must be targeted by a policy that meets
+    together with that policy: requesting MS.AAD.2.1v2 also generates MS.AAD.2.5v1, because the users and
+    groups exempted from MS.AAD.2.1v2 must be targeted by a policy that meets
     MS.AAD.2.5v1. Retired policy IDs are handled as described for OmitPolicy.
     .Parameter AnnotatePolicy
     A comma-separated list of policies to annotate in the ScubaGear report, e.g., MS.AAD.1.1v1.

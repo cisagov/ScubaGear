@@ -119,10 +119,10 @@
       },
       {
         "id": "MS.AAD.2.1v2",
-        "name": "Users detected as high risk SHALL be required to remediate risk using phishing-resistant MFA, and reauthenticate on every sign-in",
+        "name": "Users detected as high or medium risk SHALL be required to remediate risk using phishing-resistant MFA, and reauthenticate on every sign-in",
         "category": "Risk Based Policies",
-        "description": "Users detected as high risk SHALL be required to remediate risk using phishing-resistant MFA, and reauthenticate on every sign-in",
-        "rationale": "Requiring high-risk users to remediate their risk with phishing-resistant MFA prevents compromised accounts from accessing the tenant while allowing legitimate users to recover without administrator intervention",
+        "description": "Users detected as high or medium risk SHALL be required to remediate risk using phishing-resistant MFA, and reauthenticate on every sign-in",
+        "rationale": "Requiring high- and medium-risk users to remediate their risk with phishing-resistant MFA prevents compromised accounts from accessing the tenant while allowing legitimate users to recover without administrator intervention",
         "exclusionField": "CapExclusions",
         "requiresLicense": "Microsoft Entra ID P2",
         "exceptions": null,
@@ -145,7 +145,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ],
               "signInRiskLevels": []
             },
@@ -176,7 +177,8 @@
             "All"
           ],
           "conditions.userRiskLevels": [
-            "high"
+            "high",
+            "medium"
           ],
           "conditions.signInRiskLevels": [],
           "grantControls.builtInControls": [
@@ -191,11 +193,11 @@
           "sessionControls.signInFrequency.frequencyInterval": "everyTime"
         },
         "buildInstructions": {
-          "description": "Create a Conditional Access policy requiring high-risk users to remediate their risk",
+          "description": "Create a Conditional Access policy requiring high- and medium-risk users to remediate their risk",
           "apiResourceCreate": "/beta/identity/conditionalAccess/policies",
           "apiMethodCreate": "POST",
           "payloadTemplate": {
-            "displayName": "ScubaGear: Require Risk Remediation for High Risk Users",
+            "displayName": "ScubaGear: Require Risk Remediation for High and Medium Risk Users",
             "state": "enabled",
             "conditions": {
               "users": {
@@ -211,7 +213,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ]
             },
             "grantControls": {
@@ -242,19 +245,20 @@
           "3. Navigate to the Entra Admin Center (https://entra.microsoft.com)",
           "4. Go to Protection → Conditional Access → Policies",
           "5. Click 'New policy' to create a new Conditional Access policy",
-          "6. Name: 'MS.AAD.2.1v2 - ScubaGear: Require Risk Remediation for High Risk Users'",
+          "6. Name: 'MS.AAD.2.1v2 - ScubaGear: Require Risk Remediation for High and Medium Risk Users'",
           "7. Users: Include → All users; Exclude → emergency access (break-glass) accounts",
           "8. Target resources: Include → All resources (formerly 'All cloud apps')",
-          "9. Conditions: User risk → Configure 'Yes' → Select 'High'",
+          "9. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium' in this single policy",
           "10. Do not configure Sign-in risk in this policy",
           "11. Access controls: Grant → Select 'Grant access' → 'Require risk remediation' (Require authentication strength is selected automatically; select 'Phishing-resistant MFA' or a custom strength that allows only phishing-resistant methods). Do not use the legacy 'Require multifactor authentication' control",
           "12. Session: Sign-in frequency → 'Every time' (applied automatically and mandatory)",
-          "13. Users, groups, or guest user types excluded because they cannot use phishing-resistant MFA must be listed as exclusions for MS.AAD.2.1v2 in the configuration file and targeted by the MS.AAD.2.5v1 policy, unless they are also listed as exclusions for MS.AAD.2.5v1 as an approved exception to both policies",
-          "14. Enable policy: Select 'Report-only' for testing",
-          "15. Monitor report-only results for 24-48 hours",
-          "16. Change to 'On' after validating no false positives"
+          "13. Users or groups excluded because they cannot use phishing-resistant MFA must be listed as exclusions for MS.AAD.2.1v2 in the configuration file and targeted by the MS.AAD.2.5v1 policy, unless they are also listed as exclusions for MS.AAD.2.5v1 as an approved exception to both policies",
+          "14. Guest and external users are not supported by 'Require risk remediation'; cover them with the MS.AAD.2.6v1 policy",
+          "15. Enable policy: Select 'Report-only' for testing",
+          "16. Monitor report-only results for 24-48 hours",
+          "17. Change to 'On' after validating no false positives"
         ],
-        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. riskRemediation must be combined with a phishing-resistant authentication strength using AND, and user risk and sign-in risk must not be combined in the same policy. Users, groups, and guest user types exempted here (CapExclusions)         must also be targeted by a policy that meets MS.AAD.2.5v1 (MFA), unless they are also exempted from MS.AAD.2.5v1 as an approved exception to both policies"
+        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. riskRemediation must be combined with a phishing-resistant authentication strength using AND, both the high and medium user risk levels must be selected in the same policy, and user risk and sign-in risk must not be combined in the same policy. Users and groups exempted here (CapExclusions) must also be targeted by a policy that meets MS.AAD.2.5v1 (MFA), unless they are also exempted from MS.AAD.2.5v1 as an approved exception to both policies. Guest and external users are covered by MS.AAD.2.6v1 because risk remediation is not supported for them"
       },
       {
                 "id": "MS.AAD.2.2v1",
@@ -357,13 +361,13 @@
               },
               {
                 "id": "MS.AAD.2.5v1",
-                "name": "Users, groups, and guest user types exempted from MS.AAD.2.1v2 SHALL be required to remediate high user risk using MFA, and reauthenticate on every sign-in",
+                "name": "Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk using MFA, and reauthenticate on every sign-in",
         "category": "Risk Based Policies",
-        "description": "Users, groups, and guest user types exempted from MS.AAD.2.1v2 SHALL be required to remediate high user risk using MFA, and reauthenticate on every sign-in",
+        "description": "Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk using MFA, and reauthenticate on every sign-in",
         "rationale": "Accounts that cannot use phishing-resistant MFA and are exempted from MS.AAD.2.1v2 must still remediate user risk using MFA",
         "exclusionField": "CapExclusions",
         "requiresLicense": "Microsoft Entra ID P2",
-        "exceptions": "Not applicable when no users, groups, or guest user types are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1",
+        "exceptions": "Not applicable when no users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1",
         "apiPermissionRef": "Get-MgBetaIdentityConditionalAccessPolicy",
         "validationLogic": {
           "type": "conditionalAccessPolicy",
@@ -383,7 +387,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ],
               "signInRiskLevels": []
             },
@@ -414,11 +419,11 @@
           }
         },
         "buildInstructions": {
-          "description": "Create a Conditional Access policy requiring the users exempted from MS.AAD.2.1v2 to remediate high user risk using MFA",
+          "description": "Create a Conditional Access policy requiring the users exempted from MS.AAD.2.1v2 to remediate high and medium user risk using MFA",
           "apiResourceCreate": "/beta/identity/conditionalAccess/policies",
           "apiMethodCreate": "POST",
           "payloadTemplate": {
-            "displayName": "ScubaGear: Require MFA Risk Remediation for High Risk Users Exempted from Phishing-Resistant MFA",
+            "displayName": "ScubaGear: Require MFA Risk Remediation for High and Medium Risk Users Exempted from Phishing-Resistant MFA",
             "state": "enabled",
             "conditions": {
               "users": {
@@ -435,7 +440,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ]
             },
             "grantControls": {
@@ -457,22 +463,119 @@
           }
         },
         "remediationSteps": [
-          "1. Identify the users, groups, and guest user types excluded from the MS.AAD.2.1v2 policy and listed as MS.AAD.2.1v2 exclusions in the configuration file",
+          "1. Identify the users and groups excluded from the MS.AAD.2.1v2 policy and listed as MS.AAD.2.1v2 exclusions in the configuration file",
           "2. Navigate to the Entra Admin Center (https://entra.microsoft.com)",
           "3. Go to Protection → Conditional Access → Policies",
           "4. Click 'New policy' to create a new Conditional Access policy",
           "5. Name: 'MS.AAD.2.5v1 - ScubaGear: Require MFA Risk Remediation for Exempted Users'",
-          "6. Users: Include → the users, groups, and guest or external user types excluded from MS.AAD.2.1v2 (or All users); do not exclude them",
+          "6. Users: Include → the users and groups excluded from MS.AAD.2.1v2 (or All users); do not exclude them",
           "7. Target resources: Include → All resources (formerly 'All cloud apps')",
-          "8. Conditions: User risk → Configure 'Yes' → Select 'High'",
+          "8. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium' in this single policy",
           "9. Do not configure Sign-in risk in this policy",
           "10. Access controls: Grant → Select 'Grant access' → 'Require risk remediation' (Require authentication strength is selected automatically; select 'Multifactor authentication' or a custom strength that allows MFA methods that are not phishing-resistant). Do not use the legacy 'Require multifactor authentication' control",
           "11. Session: Sign-in frequency → 'Every time' (applied automatically and mandatory)",
           "12. Enable policy: Select 'Report-only' for testing",
           "13. Change to 'On' after validating no false positives"
         ],
-        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. Evaluated only when MS.AAD.2.1v2 has exemptions in the configuration file that are not also exempted from MS.AAD.2.5v1. ScubaGear passes a policy that targets 'All' users OR explicitly includes every user, group, and guest user type exempted from MS.AAD.2.1v2 (and does not exclude them); the analyzer cannot know those exempted principals, so it models the 'All users' scope and the built-in MFA / Passwordless MFA authentication strengths. Exclusions detected here (CapExclusions) apply to the MFA policy itself (for example break-glass accounts).         A principal exempted under both MS.AAD.2.1v2 and MS.AAD.2.5v1 is an approved exception to both policies and needs no MFA coverage"
+        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. Evaluated only when MS.AAD.2.1v2 has exemptions in the configuration file that are not also exempted from MS.AAD.2.5v1. ScubaGear passes a policy that targets 'All' users OR explicitly includes every user and group exempted from MS.AAD.2.1v2 (and does not exclude them); the analyzer cannot know those exempted principals, so it models the 'All users' scope and the built-in MFA / Passwordless MFA authentication strengths. Both the high and medium user risk levels must be selected in the same policy. Guest and external user types are not covered here because risk remediation is not supported for them; see MS.AAD.2.6v1. Exclusions detected here (CapExclusions) apply to the MFA policy itself (for example break-glass accounts). A principal exempted under both MS.AAD.2.1v2 and MS.AAD.2.5v1 is an approved exception to both policies and needs no MFA coverage"
+      },
+      {
+        "id": "MS.AAD.2.6v1",
+        "name": "Guest and external users detected as high or medium risk SHALL be blocked",
+        "category": "Risk Based Policies",
+        "description": "Guest and external users detected as high or medium risk SHALL be blocked",
+        "rationale": "Risk remediation is not supported for guest and external users, so they must be blocked when detected as risky to prevent compromised external accounts from accessing the tenant",
+        "exclusionField": "CapExclusions",
+        "requiresLicense": "Microsoft Entra ID P2",
+        "exceptions": null,
+        "apiPermissionRef": "Get-MgBetaIdentityConditionalAccessPolicy",
+        "validationLogic": {
+          "type": "conditionalAccessPolicy",
+          "requiresPolicy": true,
+          "policyMustExist": true,
+          "requirements": {
+            "state": "enabled",
+            "conditions": {
+              "users": {
+                "includeUsers": [
+                  "All"
+                ]
               },
+              "applications": {
+                "includeApplications": [
+                  "All"
+                ]
+              },
+              "userRiskLevels": [
+                "high",
+                "medium"
+              ],
+              "signInRiskLevels": []
+            },
+            "grantControls": {
+              "builtInControls": [
+                "block"
+              ]
+            }
+          }
+        },
+        "buildInstructions": {
+          "description": "Create a Conditional Access policy blocking guest and external users detected as high or medium user risk",
+          "apiResourceCreate": "/beta/identity/conditionalAccess/policies",
+          "apiMethodCreate": "POST",
+          "payloadTemplate": {
+            "displayName": "ScubaGear: Block High and Medium Risk Guest and External Users",
+            "state": "enabled",
+            "conditions": {
+              "users": {
+                "includeGuestsOrExternalUsers": {
+                  "guestOrExternalUserTypes": "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider",
+                  "externalTenants": {
+                    "@odata.type": "#microsoft.graph.conditionalAccessAllExternalTenants",
+                    "membershipKind": "all"
+                  }
+                },
+                "excludeUsers": [],
+                "excludeGroups": []
+              },
+              "applications": {
+                "includeApplications": [
+                  "All"
+                ]
+              },
+              "userRiskLevels": [
+                "high",
+                "medium"
+              ]
+            },
+            "grantControls": {
+              "operator": "OR",
+              "builtInControls": [
+                "block"
+              ]
+            }
+          },
+          "exclusionHandling": [
+            "conditions.users.excludeUsers",
+            "conditions.users.excludeGroups"
+          ]
+        },
+        "remediationSteps": [
+          "1. Verify Microsoft Entra ID P2 license is assigned to users",
+          "2. Navigate to the Entra Admin Center (https://entra.microsoft.com)",
+          "3. Go to Protection → Conditional Access → Policies",
+          "4. Click 'New policy' to create a new Conditional Access policy",
+          "5. Name: 'MS.AAD.2.6v1 - ScubaGear: Block High and Medium Risk Guest and External Users'",
+          "6. Users: Include → Guest or external users → select all guest and external user types → All external Microsoft Entra organizations (or All users); Exclude → emergency access (break-glass) accounts",
+          "7. Target resources: Include → All resources (formerly 'All cloud apps')",
+          "8. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium' in this single policy",
+          "9. Do not configure Sign-in risk in this policy",
+          "10. Access controls: Grant → Select 'Block access'",
+          "11. Enable policy: Select 'Report-only' for testing",
+          "12. Change to 'On' after validating no false positives"
+        ],
+        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. 'Require risk remediation' is not supported for guest and external users, so this policy blocks them instead. ScubaGear passes a policy that targets 'All' users, or that includes every guest and external user type from all external Microsoft Entra organizations. A policy limited to selected organizations leaves guests from other organizations uncovered. The analyzer models the 'All users' scope"
+      },
               {
                 "id": "MS.AAD.3.1v1",
         "name": "Phishing-resistant MFA SHALL be enforced for all users",

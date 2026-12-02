@@ -125,7 +125,7 @@ function Get-ScAExclusionValueMap {
     return $result
 }
 
-function Get-ScAExclusionRelationship {
+function Get-PolicyExemptionDependents {
     <#
     .SYNOPSIS
     Returns the exclusion relationship for a PARENT control (@{ Dependents; Note }), or $null
@@ -140,7 +140,7 @@ function Get-ScAExclusionRelationship {
     return $null
 }
 
-function Get-ScAExclusionFollowUp {
+function Get-DependentPolicyFollowUp {
     <#
     .SYNOPSIS
     Returns follow-up recommendation text for a parent control whose exemptions are read by
@@ -155,14 +155,14 @@ function Get-ScAExclusionFollowUp {
     )
 
     if (-not $HasExclusions) { return @() }
-    $rel = Get-ScAExclusionRelationship -ControlId $ControlId
+    $rel = Get-PolicyExemptionDependents -ControlId $ControlId
     if (-not $rel) { return @() }
     $dependents = @($rel.Dependents) -join ', '
     $text = if ($rel.Note) { [string]$rel.Note } else { "Exemptions from $ControlId are also read by: $dependents." }
     return @("Follow-up ($dependents): $text")
 }
 
-function Get-ScAYamlDependentStub {
+function Get-DependentPolicyYamlStub {
     <#
     .SYNOPSIS
     Builds a commented-out exclusion stub for each dependent of a parent control, to follow the
@@ -178,7 +178,7 @@ function Get-ScAYamlDependentStub {
         [string]$Indent = '  '
     )
 
-    $rel = Get-ScAExclusionRelationship -ControlId $ControlId
+    $rel = Get-PolicyExemptionDependents -ControlId $ControlId
     if (-not $rel) { return '' }
 
     $sb = [System.Text.StringBuilder]::new()
@@ -594,7 +594,7 @@ function Get-ScubaAnalyzerConfigYaml {
 
             # A parent policy with exemptions (e.g. MS.AAD.2.1v2) is followed by its dependent
             # policy's exclusion stub (e.g. MS.AAD.2.5v1) unless that control has its own block.
-            if (Get-ScAExclusionRelationship -ControlId $controlId) {
+            if (Get-PolicyExemptionDependents -ControlId $controlId) {
                 $parentHasExemptions = [bool]$entry
                 if (-not $parentHasExemptions -and $importedFields -is [System.Collections.IDictionary]) {
                     $exclusionTypes = if ($syncHash.ScAConfigurableMap -and $syncHash.ScAConfigurableMap.ContainsKey($controlId)) { @($syncHash.ScAConfigurableMap[$controlId]) } else { @() }
@@ -603,7 +603,7 @@ function Get-ScubaAnalyzerConfigYaml {
                     }
                 }
                 if ($parentHasExemptions) {
-                    $stub = Get-ScAYamlDependentStub -ControlId $controlId -ExistingControlIds $controlIds
+                    $stub = Get-DependentPolicyYamlStub -ControlId $controlId -ExistingControlIds $controlIds
                     if ($stub) { [void]$sb.Append($stub) }
                 }
             }

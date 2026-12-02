@@ -36,7 +36,7 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
                 Conditions = [pscustomobject]@{
                     Users = [pscustomobject]@{ IncludeUsers = $IncludeUsers; IncludeGroups = $IncludeGroups; ExcludeUsers = $ExcludeUsers; ExcludeGroups = @() }
                     Applications = [pscustomobject]@{ IncludeApplications = @('All') }
-                    UserRiskLevels = @('high'); SignInRiskLevels = @()
+                    UserRiskLevels = @('high', 'medium'); SignInRiskLevels = @()
                 }
                 GrantControls = [pscustomobject]@{ BuiltInControls = @('riskRemediation'); Operator = 'AND'; AuthenticationStrength = $Strength }
                 SessionControls = [pscustomobject]@{ SignInFrequency = [pscustomobject]@{ IsEnabled = $true; FrequencyInterval = 'everyTime' } }
@@ -97,7 +97,7 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
             $entry.exclusionField | Should -Be 'CapExclusions'
             # Free text cannot be compared with a policy; the scope is modeled as all users.
             @($requirements.conditions.users.includeUsers) | Should -Be @('All')
-            @($requirements.conditions.userRiskLevels) | Should -Be @('high')
+            @($requirements.conditions.userRiskLevels) | Should -Be @('high', 'medium')
             @($requirements.conditions.signInRiskLevels).Count | Should -Be 0
             $requirements.grantControls.builtInControls | Should -Contain 'riskRemediation'
             $requirements.grantControls.operator | Should -Be 'AND'
@@ -118,9 +118,19 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
             @($block.validationLogic.requirements.conditions.signInRiskLevels) | Should -Be @('high')
         }
 
+        It 'models MS.AAD.2.6v1 as a block policy for high and medium user risk instead of risk remediation' {
+            $entry = $baseline.baselineValidations.aad | Where-Object id -EQ 'MS.AAD.2.6v1'
+            $requirements = $entry.validationLogic.requirements
+            $entry.exclusionField | Should -Be 'CapExclusions'
+            @($requirements.conditions.userRiskLevels) | Should -Be @('high', 'medium')
+            $requirements.grantControls.builtInControls | Should -Contain 'block'
+            $requirements.grantControls.builtInControls | Should -Not -Contain 'riskRemediation'
+            $entry.notes | Should -Match 'not supported for guest and external users'
+        }
+
         It 'only lists policies in the baseline that exist in the config schema exclusion mappings' {
             $mappings = $configSchema.schemaMetadata.policyExclusionMappings
-            foreach ($id in 'MS.AAD.2.1v2', 'MS.AAD.2.3v1', 'MS.AAD.2.5v1') {
+            foreach ($id in 'MS.AAD.2.1v2', 'MS.AAD.2.3v1', 'MS.AAD.2.5v1', 'MS.AAD.2.6v1') {
                 $mappings.$id | Should -Contain 'CapExclusions'
                 ($baseline.baselineValidations.aad | Where-Object id -EQ $id).exclusionField | Should -Be 'CapExclusions'
             }
@@ -176,27 +186,27 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
 
     Context 'Relationship metadata' {
         It 'loads policyExclusionRelationships from the config schema without hardcoding policy ids' {
-            $relationship = Get-ScAExclusionRelationship -ControlId 'MS.AAD.2.1v2'
+            $relationship = Get-PolicyExemptionDependents -ControlId 'MS.AAD.2.1v2'
             $expected = $configSchema.schemaMetadata.policyExclusionRelationships.'MS.AAD.2.1v2'
             @($relationship.Dependents) | Should -Be @($expected.dependents)
             $relationship.Note | Should -Be $expected.note
-            Get-ScAExclusionRelationship -ControlId 'MS.AAD.2.5v1' | Should -BeNullOrEmpty
-            Get-ScAExclusionRelationship -ControlId 'MS.AAD.3.1v1' | Should -BeNullOrEmpty
+            Get-PolicyExemptionDependents -ControlId 'MS.AAD.2.5v1' | Should -BeNullOrEmpty
+            Get-PolicyExemptionDependents -ControlId 'MS.AAD.3.1v1' | Should -BeNullOrEmpty
         }
 
         It 'returns the schema note as a follow-up only for a parent policy with exemptions' {
             $note = $configSchema.schemaMetadata.policyExclusionRelationships.'MS.AAD.2.1v2'.note
-            $followUp = @(Get-ScAExclusionFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $true)
+            $followUp = @(Get-DependentPolicyFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $true)
             $followUp.Count | Should -Be 1
             $followUp[0] | Should -Match '^Follow-up \(MS\.AAD\.2\.5v1\): '
             $followUp[0] | Should -Match ([regex]::Escape($note))
-            @(Get-ScAExclusionFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $false).Count | Should -Be 0
-            @(Get-ScAExclusionFollowUp -ControlId 'MS.AAD.2.5v1' -HasExclusions $true).Count | Should -Be 0
-            @(Get-ScAExclusionFollowUp -ControlId 'MS.AAD.3.1v1' -HasExclusions $true).Count | Should -Be 0
+            @(Get-DependentPolicyFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $false).Count | Should -Be 0
+            @(Get-DependentPolicyFollowUp -ControlId 'MS.AAD.2.5v1' -HasExclusions $true).Count | Should -Be 0
+            @(Get-DependentPolicyFollowUp -ControlId 'MS.AAD.3.1v1' -HasExclusions $true).Count | Should -Be 0
         }
 
         It 'builds a commented dependent stub that keeps the YAML valid' {
-            $stub = Get-ScAYamlDependentStub -ControlId 'MS.AAD.2.1v2'
+            $stub = Get-DependentPolicyYamlStub -ControlId 'MS.AAD.2.1v2'
             $stub | Should -Match '(?m)^  # MS\.AAD\.2\.5v1:'
             $stub | Should -Match '(?m)^  #   CapExclusions:'
             $stub | Should -Match '(?m)^  #     Users:'
@@ -204,16 +214,16 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
         }
 
         It 'skips the stub when the dependent already has its own block, and for non-parent policies' {
-            Get-ScAYamlDependentStub -ControlId 'MS.AAD.2.1v2' -ExistingControlIds @('MS.AAD.2.5v1') | Should -BeNullOrEmpty
-            Get-ScAYamlDependentStub -ControlId 'MS.AAD.3.1v1' | Should -BeNullOrEmpty
+            Get-DependentPolicyYamlStub -ControlId 'MS.AAD.2.1v2' -ExistingControlIds @('MS.AAD.2.5v1') | Should -BeNullOrEmpty
+            Get-DependentPolicyYamlStub -ControlId 'MS.AAD.3.1v1' | Should -BeNullOrEmpty
         }
 
         It 'is empty when the relationship metadata is missing' {
             $saved = $sharedState.ScAExclusionRelationships
             try {
                 $sharedState.ScAExclusionRelationships = @{}
-                @(Get-ScAExclusionFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $true).Count | Should -Be 0
-                Get-ScAYamlDependentStub -ControlId 'MS.AAD.2.1v2' | Should -BeNullOrEmpty
+                @(Get-DependentPolicyFollowUp -ControlId 'MS.AAD.2.1v2' -HasExclusions $true).Count | Should -Be 0
+                Get-DependentPolicyYamlStub -ControlId 'MS.AAD.2.1v2' | Should -BeNullOrEmpty
             } finally {
                 $sharedState.ScAExclusionRelationships = $saved
             }

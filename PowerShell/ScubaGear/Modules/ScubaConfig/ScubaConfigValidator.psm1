@@ -535,7 +535,7 @@ class ScubaConfigValidator {
 
     # Warns when a policy has exemptions configured but a dependent policy that reads those exemptions
     # (schemaMetadata.policyExclusionRelationships, e.g. MS.AAD.2.5v1 reads the MS.AAD.2.1v2 exemptions)
-    # is listed in OmitPolicy. The exempted users, groups, or guest user types would then have no
+    # is listed in OmitPolicy. The exempted users or groups would then have no
     # compensating control assessed.
     hidden static [void] ValidateExemptionDependencies([object]$ConfigObject, [hashtable]$Validation) {
         $Schema = [ScubaConfigValidator]::GetSchema()
@@ -565,7 +565,7 @@ class ScubaConfigValidator {
             param($PolicyId)
             $Section = & $GetMember $ConfigObject (($PolicyId -split '\.')[1].Substring(0, 1).ToUpper() + ($PolicyId -split '\.')[1].Substring(1).ToLower())
             $CapExclusions = & $GetMember (& $GetMember $Section $PolicyId) 'CapExclusions'
-            foreach ($ExclusionType in @('Users', 'Groups', 'GuestUserTypes')) {
+            foreach ($ExclusionType in @('Users', 'Groups')) {
                 foreach ($Value in @(& $GetMember $CapExclusions $ExclusionType)) {
                     if (-not [string]::IsNullOrWhiteSpace([string]$Value)) { "${ExclusionType}:$Value".ToLower() }
                 }

@@ -131,9 +131,16 @@ tests contains {
 # MS.AAD.2.1v2
 #--
 
+# Rego treats everything inside an if-body as an AND, so a policy must list both
+# levels in a single policy to be counted. Two separate single-level policies do not satisfy this.
+TargetsHighAndMediumUserRisk(policy) if {
+    "high" in policy.Conditions.UserRiskLevels
+    "medium" in policy.Conditions.UserRiskLevels
+}
+
 # If policy matches basic conditions, special conditions,
 # & all exclusions are intentional, save the policy name
-RemediateHighRiskBaseCheck(policy) if {
+RemediateUserRiskBaseCheck(policy) if {
     ### Common checks for conditional access policies
     ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
     ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
@@ -142,7 +149,7 @@ RemediateHighRiskBaseCheck(policy) if {
     ###
 
     ### Conditional access checks specific to this policy
-    "high" in policy.Conditions.UserRiskLevels
+    TargetsHighAndMediumUserRisk(policy)
     "riskRemediation" in policy.GrantControls.BuiltInControls
     # riskRemediation must be paired with a phishing-resistant authentication strength using AND
     IsPhishingResistantMFA(policy) == true
@@ -167,30 +174,30 @@ NoSignInRiskLevels(policy) if {
 }
 
 # Only match policies with user and group exclusions per the confile file
-RemediateHighRiskEval(policy) := result if {
+RemediateUserRiskEval(policy) := result if {
     checks := [
         {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
         {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
     ]
-    result := CapEval(RemediateHighRiskBaseCheck(policy), checks)
+    result := CapEval(RemediateUserRiskBaseCheck(policy), checks)
 }
 
 # Evaluate each conditional access policy to see if any meet the conditions
-RemediateHighRisk contains CAPolicy.DisplayName if {
+RemediateUserRisk contains CAPolicy.DisplayName if {
     some CAPolicy in input.conditional_access_policies
-    eval := RemediateHighRiskEval(CAPolicy)
+    eval := RemediateUserRiskEval(CAPolicy)
     eval.status == "pass"
 }
 
 # Check if any conditional access policies meet the conditions but have missing exclusions
-RemediateHighRiskNeedsConfigUpdate contains {
+RemediateUserRiskNeedsConfigUpdate contains {
     "PolicyName": CAPolicy.DisplayName,
     "MissingExclusionTypes": eval.MissingExclusionTypes,
 } if {
     some CAPolicy in input.conditional_access_policies
-    eval := RemediateHighRiskEval(CAPolicy)
+    eval := RemediateUserRiskEval(CAPolicy)
     eval.status == "near_miss"
 }
 
@@ -200,21 +207,21 @@ tests contains {
     "PolicyId": "MS.AAD.2.1v2",
     "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
-    "ActualValue": RemediateHighRisk,
+    "ActualValue": RemediateUserRisk,
     "ReportDetails": ReportDetails,
-    "NearMisses": RemediateHighRiskNeedsConfigUpdate,
+    "NearMisses": RemediateUserRiskNeedsConfigUpdate,
     "RequirementMet": Status
 } if {
     DescriptionString := "conditional access policy(s) found that meet(s) all requirements"
     NearMissReportDetails := CapNearMissDetails(
-        RemediateHighRisk,
-        RemediateHighRiskNeedsConfigUpdate,
+        RemediateUserRisk,
+        RemediateUserRiskNeedsConfigUpdate,
     )
     # Concatenate the report details into one string and remove any empty strings
     ReportDetails := concat(". ", [
         ReportDetail |
         some ReportDetail in [
-            ReportDetailsArrayLicenseWarning(RemediateHighRisk, DescriptionString),
+            ReportDetailsArrayLicenseWarning(RemediateUserRisk, DescriptionString),
             NearMissReportDetails,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
@@ -223,7 +230,7 @@ tests contains {
     ])
     Conditions := [
         Count(Aad2P2Licenses) > 0,
-        Count(RemediateHighRisk) > 0
+        Count(RemediateUserRisk) > 0
     ]
     Status := Count(FilterArray(Conditions, false)) == 0
 }
@@ -331,17 +338,15 @@ tests contains {
 # MS.AAD.2.5v1
 #--
 
-# Users, groups, and guest user types exempted from MS.AAD.2.1v2 in the config file.
+# Users and groups exempted from MS.AAD.2.1v2 in the config file.
 # They are not covered by the phishing-resistant policy, so they must be
-# targeted by a risk remediation policy that requires MFA.
+# targeted by a risk remediation policy that requires MFA. Guest and external user types are
+# not included because "Require risk remediation" is not supported for them; see MS.AAD.2.6v1.
 PrimaryExemptUsers := ConvertToSet(object.get(
     input, ["scuba_config", "Aad", "MS.AAD.2.1v2", "CapExclusions", "Users"], []))
 
 PrimaryExemptGroups := ConvertToSet(object.get(
     input, ["scuba_config", "Aad", "MS.AAD.2.1v2", "CapExclusions", "Groups"], []))
-
-PrimaryExemptGuestTypes := ConvertToSet(object.get(
-    input, ["scuba_config", "Aad", "MS.AAD.2.1v2", "CapExclusions", "GuestUserTypes"], []))
 
 # Principals that are also exempted from MS.AAD.2.5v1 in the config file are an approved gap:
 # they are intentionally excluded from both the phishing-resistant and the MFA policy (for
@@ -352,20 +357,15 @@ SecondaryExemptUsers := ConvertToSet(object.get(
 SecondaryExemptGroups := ConvertToSet(object.get(
     input, ["scuba_config", "Aad", "MS.AAD.2.5v1", "CapExclusions", "Groups"], []))
 
-SecondaryExemptGuestTypes := ConvertToSet(object.get(
-    input, ["scuba_config", "Aad", "MS.AAD.2.5v1", "CapExclusions", "GuestUserTypes"], []))
-
 # The principals exempted from MS.AAD.2.1v2 that must be targeted by an MFA policy
 CoverageRequiredUsers := PrimaryExemptUsers - SecondaryExemptUsers
 
 CoverageRequiredGroups := PrimaryExemptGroups - SecondaryExemptGroups
 
-CoverageRequiredGuestTypes := PrimaryExemptGuestTypes - SecondaryExemptGuestTypes
-
 default RequiresMFACoverage := false
 
 RequiresMFACoverage if {
-    count(CoverageRequiredUsers) + count(CoverageRequiredGroups) + count(CoverageRequiredGuestTypes) > 0
+    count(CoverageRequiredUsers) + count(CoverageRequiredGroups) > 0
 }
 
 # The policy targets everyone
@@ -373,24 +373,12 @@ TargetsPrimaryExemptions(policy) if {
     ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
 }
 
-# The policy explicitly includes every exempted user, group, and guest user type
+# The policy explicitly includes every exempted user and group
 TargetsPrimaryExemptions(policy) if {
     IncludedUsers := ConvertToSet(object.get(policy.Conditions.Users, "IncludeUsers", []))
     count(CoverageRequiredUsers - IncludedUsers) == 0
     IncludedGroups := ConvertToSet(object.get(policy.Conditions.Users, "IncludeGroups", []))
     count(CoverageRequiredGroups - IncludedGroups) == 0
-    IncludesAllPrimaryExemptGuestTypes(policy)
-}
-
-IncludesAllPrimaryExemptGuestTypes(_) if {
-    count(CoverageRequiredGuestTypes) == 0
-}
-
-IncludesAllPrimaryExemptGuestTypes(policy) if {
-    Guests := object.get(policy.Conditions.Users, "IncludeGuestsOrExternalUsers", null)
-    Guests != null
-    IncludedTypes := ConvertToSet(split(Guests.GuestOrExternalUserTypes, ","))
-    count(CoverageRequiredGuestTypes - IncludedTypes) == 0
 }
 
 # The policy must not exclude any of the users or groups that require MFA coverage
@@ -403,7 +391,7 @@ ExcludesNoPrimaryExemptions(policy) if {
 
 # If policy matches basic conditions, special conditions,
 # & all exclusions are intentional, save the policy name
-RemediateHighRiskMFABaseCheck(policy) if {
+RemediateUserRiskMFABaseCheck(policy) if {
     ### Common checks for conditional access policies
     ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
     Count(policy.Conditions.Users.ExcludeRoles) == 0
@@ -413,7 +401,7 @@ RemediateHighRiskMFABaseCheck(policy) if {
     ### Conditional access checks specific to this policy
     TargetsPrimaryExemptions(policy)
     ExcludesNoPrimaryExemptions(policy)
-    "high" in policy.Conditions.UserRiskLevels
+    TargetsHighAndMediumUserRisk(policy)
     "riskRemediation" in policy.GrantControls.BuiltInControls
     # riskRemediation must be paired with an MFA authentication strength using AND
     policy.GrantControls.AuthenticationStrength != null
@@ -426,30 +414,30 @@ RemediateHighRiskMFABaseCheck(policy) if {
 }
 
 # Only match policies with user and group exclusions per the confile file
-RemediateHighRiskMFAEval(policy) := result if {
+RemediateUserRiskMFAEval(policy) := result if {
     checks := [
-        {"label": "user exclusions",  "ok":         UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-                {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-                {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-                {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
     ]
-    result := CapEval(RemediateHighRiskMFABaseCheck(policy), checks)
+    result := CapEval(RemediateUserRiskMFABaseCheck(policy), checks)
 }
 
 # Evaluate each conditional access policy to see if any meet the conditions
-RemediateHighRiskMFA contains CAPolicy.DisplayName if {
+RemediateUserRiskMFA contains CAPolicy.DisplayName if {
     some CAPolicy in input.conditional_access_policies
-    eval := RemediateHighRiskMFAEval(CAPolicy)
+    eval := RemediateUserRiskMFAEval(CAPolicy)
     eval.status == "pass"
 }
 
 # Check if any conditional access policies meet the conditions but have missing exclusions
-RemediateHighRiskMFANeedsConfigUpdate contains {
+RemediateUserRiskMFANeedsConfigUpdate contains {
     "PolicyName": CAPolicy.DisplayName,
     "MissingExclusionTypes": eval.MissingExclusionTypes,
 } if {
     some CAPolicy in input.conditional_access_policies
-    eval := RemediateHighRiskMFAEval(CAPolicy)
+    eval := RemediateUserRiskMFAEval(CAPolicy)
     eval.status == "near_miss"
 }
 
@@ -464,7 +452,7 @@ tests contains {
 } if {
     PolicyId := "MS.AAD.2.5v1"
     # regal ignore:line-length
-    Reason := "This policy is only applicable if users, groups, or guest user types are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. See %v for more info"
+    Reason := "This policy is only applicable if users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. See %v for more info"
     RequiresMFACoverage == false
 }
 
@@ -473,22 +461,22 @@ tests contains {
     "PolicyId": "MS.AAD.2.5v1",
     "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
-    "ActualValue": RemediateHighRiskMFA,
+    "ActualValue": RemediateUserRiskMFA,
     "ReportDetails": ReportDetails,
-    "NearMisses": RemediateHighRiskMFANeedsConfigUpdate,
+    "NearMisses": RemediateUserRiskMFANeedsConfigUpdate,
     "RequirementMet": Status
 } if {
     RequiresMFACoverage == true
     DescriptionString := "conditional access policy(s) found that meet(s) all requirements"
     NearMissReportDetails := CapNearMissDetails(
-        RemediateHighRiskMFA,
-        RemediateHighRiskMFANeedsConfigUpdate,
+        RemediateUserRiskMFA,
+        RemediateUserRiskMFANeedsConfigUpdate,
     )
     # Concatenate the report details into one string and remove any empty strings
     ReportDetails := concat(". ", [
         ReportDetail |
         some ReportDetail in [
-            ReportDetailsArrayLicenseWarning(RemediateHighRiskMFA, DescriptionString),
+            ReportDetailsArrayLicenseWarning(RemediateUserRiskMFA, DescriptionString),
             NearMissReportDetails,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
@@ -497,7 +485,116 @@ tests contains {
     ])
     Conditions := [
         Count(Aad2P2Licenses) > 0,
-        Count(RemediateHighRiskMFA) > 0
+        Count(RemediateUserRiskMFA) > 0
+    ]
+    Status := Count(FilterArray(Conditions, false)) == 0
+}
+#--
+
+#
+# MS.AAD.2.6v1
+#--
+
+# "Require risk remediation" is not supported for guest and external users, so they
+# are blocked instead when detected as high or medium user risk.
+AllGuestOrExternalUserTypes := {
+    "internalGuest",
+    "b2bCollaborationGuest",
+    "b2bCollaborationMember",
+    "b2bDirectConnectUser",
+    "otherExternalUser",
+    "serviceProvider",
+}
+
+# The policy targets all users, which includes every guest and external user type
+TargetsAllGuestsAndExternalUsers(policy) if {
+    ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
+}
+
+# The policy includes every guest and external user type from all external Microsoft Entra organizations
+TargetsAllGuestsAndExternalUsers(policy) if {
+    Guests := object.get(policy.Conditions.Users, "IncludeGuestsOrExternalUsers", null)
+    Guests != null
+    IncludedTypes := ConvertToSet(split(Guests.GuestOrExternalUserTypes, ","))
+    count(AllGuestOrExternalUserTypes - IncludedTypes) == 0
+    # "enumerated" targets only specific organizations, leaving guests from other organizations uncovered
+    lower(Guests.ExternalTenants.MembershipKind) == "all"
+}
+
+# If policy matches basic conditions, special conditions,
+# & all exclusions are intentional, save the policy name
+BlockGuestUserRiskBaseCheck(policy) if {
+    ### Common checks for conditional access policies
+    ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
+    Count(policy.Conditions.Users.ExcludeRoles) == 0
+    policy.State == "enabled"
+    ###
+
+    ### Conditional access checks specific to this policy
+    TargetsAllGuestsAndExternalUsers(policy)
+    TargetsHighAndMediumUserRisk(policy)
+    "block" in policy.GrantControls.BuiltInControls
+    NoSignInRiskLevels(policy)
+    ###
+}
+
+# Only match policies with user and group exclusions per the confile file
+BlockGuestUserRiskEval(policy) := result if {
+    checks := [
+        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+    ]
+    result := CapEval(BlockGuestUserRiskBaseCheck(policy), checks)
+}
+
+# Evaluate each conditional access policy to see if any meet the conditions
+BlockGuestUserRisk contains CAPolicy.DisplayName if {
+    some CAPolicy in input.conditional_access_policies
+    eval := BlockGuestUserRiskEval(CAPolicy)
+    eval.status == "pass"
+}
+
+# Check if any conditional access policies meet the conditions but have missing exclusions
+BlockGuestUserRiskNeedsConfigUpdate contains {
+    "PolicyName": CAPolicy.DisplayName,
+    "MissingExclusionTypes": eval.MissingExclusionTypes,
+} if {
+    some CAPolicy in input.conditional_access_policies
+    eval := BlockGuestUserRiskEval(CAPolicy)
+    eval.status == "near_miss"
+}
+
+# Pass if at least 1 policy meets all conditions & has correct licence.
+tests contains {
+    "PolicyId": "MS.AAD.2.6v1",
+    "Criticality": "Shall",
+    "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
+    "ActualValue": BlockGuestUserRisk,
+    "ReportDetails": ReportDetails,
+    "NearMisses": BlockGuestUserRiskNeedsConfigUpdate,
+    "RequirementMet": Status
+} if {
+    DescriptionString := "conditional access policy(s) found that meet(s) all requirements"
+    NearMissReportDetails := CapNearMissDetails(
+        BlockGuestUserRisk,
+        BlockGuestUserRiskNeedsConfigUpdate,
+    )
+    # Concatenate the report details into one string and remove any empty strings
+    ReportDetails := concat(". ", [
+        ReportDetail |
+        some ReportDetail in [
+            ReportDetailsArrayLicenseWarning(BlockGuestUserRisk, DescriptionString),
+            NearMissReportDetails,
+            CAPLINK,
+            NearMissAnalyzerDetails(NearMissReportDetails)
+        ]
+        ReportDetail != ""
+    ])
+    Conditions := [
+        Count(Aad2P2Licenses) > 0,
+        Count(BlockGuestUserRisk) > 0
     ]
     Status := Count(FilterArray(Conditions, false)) == 0
 }
