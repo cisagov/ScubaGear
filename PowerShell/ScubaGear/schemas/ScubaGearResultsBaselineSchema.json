@@ -205,7 +205,14 @@
                   "All"
                 ],
                 "excludeUsers": [],
-                "excludeGroups": []
+                "excludeGroups": [],
+                "excludeGuestsOrExternalUsers": {
+                  "guestOrExternalUserTypes": "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider",
+                  "externalTenants": {
+                    "@odata.type": "#microsoft.graph.conditionalAccessAllExternalTenants",
+                    "membershipKind": "all"
+                  }
+                }
               },
               "applications": {
                 "includeApplications": [
@@ -246,14 +253,14 @@
           "4. Go to Protection → Conditional Access → Policies",
           "5. Click 'New policy' to create a new Conditional Access policy",
           "6. Name: 'MS.AAD.2.1v2 - ScubaGear: Require Risk Remediation for High and Medium Risk Users'",
-          "7. Users: Include → All users; Exclude → emergency access (break-glass) accounts",
+          "7. Users: Include → All users; Exclude → emergency access (break-glass) accounts and all guest and external user types (B2B collaboration guest, B2B collaboration member, B2B direct connect, local guest, service provider, other external)",
           "8. Target resources: Include → All resources (formerly 'All cloud apps')",
           "9. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium' in this single policy",
           "10. Do not configure Sign-in risk in this policy",
           "11. Access controls: Grant → Select 'Grant access' → 'Require risk remediation' (Require authentication strength is selected automatically; select 'Phishing-resistant MFA' or a custom strength that allows only phishing-resistant methods). Do not use the legacy 'Require multifactor authentication' control",
           "12. Session: Sign-in frequency → 'Every time' (applied automatically and mandatory)",
           "13. Users or groups excluded because they cannot use phishing-resistant MFA must be listed as exclusions for MS.AAD.2.1v2 in the configuration file and targeted by the MS.AAD.2.5v1 policy, unless they are also listed as exclusions for MS.AAD.2.5v1 as an approved exception to both policies",
-          "14. Guest and external users are not supported by 'Require risk remediation'; cover them with the MS.AAD.2.6v1 policy. Guest and external user types can be excluded from this policy without being listed in the configuration file",
+          "14. Guest and external users are not supported by 'Require risk remediation', so they must be excluded as in step 7 (always accepted, no configuration exemption needed); cover them with the MS.AAD.2.6v1 policy",
           "15. Enable policy: Select 'Report-only' for testing",
           "16. Monitor report-only results for 24-48 hours",
           "17. Change to 'On' after validating no false positives"
@@ -432,7 +439,14 @@
                 ],
                 "includeGroups": [
                   "<GROUPS_EXEMPTED_FROM_MS.AAD.2.1v2>"
-                ]
+                ],
+                "excludeGuestsOrExternalUsers": {
+                  "guestOrExternalUserTypes": "internalGuest,b2bCollaborationGuest,b2bCollaborationMember,b2bDirectConnectUser,otherExternalUser,serviceProvider",
+                  "externalTenants": {
+                    "@odata.type": "#microsoft.graph.conditionalAccessAllExternalTenants",
+                    "membershipKind": "all"
+                  }
+                }
               },
               "applications": {
                 "includeApplications": [
@@ -468,7 +482,7 @@
           "3. Go to Protection → Conditional Access → Policies",
           "4. Click 'New policy' to create a new Conditional Access policy",
           "5. Name: 'MS.AAD.2.5v1 - ScubaGear: Require MFA Risk Remediation for Exempted Users'",
-          "6. Users: Include → the users and groups excluded from MS.AAD.2.1v2 (or All users); do not exclude them",
+          "6. Users: Include → the users and groups excluded from MS.AAD.2.1v2 (or All users); do not exclude them. Exclude → all guest and external user types (always accepted, no configuration exemption needed)",
           "7. Target resources: Include → All resources (formerly 'All cloud apps')",
           "8. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium' in this single policy",
           "9. Do not configure Sign-in risk in this policy",
