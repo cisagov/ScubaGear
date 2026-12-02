@@ -17,6 +17,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSecurit
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSharePointProvider.psm1")
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSIProvider.psm1")
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportTeamsProvider.psm1")
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ProviderHelpers\TenantConfigStore.psm1")
 
 function Invoke-SCuBA {
     <#
@@ -843,6 +844,9 @@ function Invoke-ProviderList {
     )
     process {
         try {
+            # Providers share tenant datasets through this store. Clear it so a
+            # previous run cannot satisfy a fetch for this tenant.
+            Reset-TenantConfigStore
             # yes the syntax has to be like this
             # fixing the spacing causes PowerShell interpreter errors
             $ProviderJSON = @"
@@ -1045,6 +1049,9 @@ function Invoke-ProviderList {
             Ending ScubaGear execution. Error: $($_.Exception.Message)`"
             `n$($_.ScriptStackTrace)"
             throw $InvokeProviderListErrorMessage
+        }
+        finally {
+            Reset-TenantConfigStore
         }
     }
 }
