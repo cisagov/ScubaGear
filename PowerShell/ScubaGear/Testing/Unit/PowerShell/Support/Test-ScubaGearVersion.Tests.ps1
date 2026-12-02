@@ -315,7 +315,7 @@ InModuleScope 'Support' {
                 $result = Test-ScubaGearVersion -CheckGitHub
 
                 # Should have attempted to check GitHub
-                Assert-MockCalled Invoke-RestMethod -Times 1 -ParameterFilter { $Uri -like "*github.com*" }
+                Should -Invoke Invoke-RestMethod -Times 1 -ParameterFilter { $Uri -like "*github.com*" }
                 $result[0].CurrentVersion | Should -Be $script:CurrentScubaGearVersion
             }
         }

@@ -39,7 +39,7 @@ InModuleScope AADRiskyPermissionsHelper {
             $FirstResult.resources.'00000003-0000-0000-c000-000000000000' | Should -Be "Microsoft Graph"
             $script:CachedPermissionLookup | Should -Not -BeNullOrEmpty
             [object]::ReferenceEquals($FirstResult, $SecondResult) | Should -BeTrue
-            Assert-MockCalled Get-Content -Times 1 -ModuleName AADRiskyPermissionsHelper
+            Should -Invoke Get-Content -Times 1 -ModuleName AADRiskyPermissionsHelper
         }
 
         It "seeds the permission lookup cache on first load" {

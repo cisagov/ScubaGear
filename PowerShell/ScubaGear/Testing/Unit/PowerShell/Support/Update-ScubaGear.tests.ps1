@@ -33,27 +33,27 @@ InModuleScope 'Support' {
             It "Should call PSGallery update function with CurrentUser scope" {
                 Update-ScubaGear -Source PSGallery -Scope CurrentUser
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
-                Assert-MockCalled Update-ScubaGearFromGitHub -Times 0
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromGitHub -Times 0
             }
 
             It "Should call PSGallery update function with AllUsers scope" {
                 Update-ScubaGear -Source PSGallery -Scope AllUsers
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
             }
 
             It "Should default to PSGallery source when not specified" {
                 Update-ScubaGear -Scope CurrentUser
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
-                Assert-MockCalled Update-ScubaGearFromGitHub -Times 0
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromGitHub -Times 0
             }
 
             It "Should default to CurrentUser scope when not specified" {
                 Update-ScubaGear -Source PSGallery
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
             }
         }
 
@@ -61,8 +61,8 @@ InModuleScope 'Support' {
             It "Should call GitHub update function" {
                 Update-ScubaGear -Source GitHub
 
-                Assert-MockCalled Update-ScubaGearFromGitHub -Times 1
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 0
+                Should -Invoke Update-ScubaGearFromGitHub -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 0
             }
         }
 
@@ -90,7 +90,7 @@ InModuleScope 'Support' {
             It "Should work with no parameters (defaults)" {
                 { Update-ScubaGear } | Should -Not -Throw
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
             }
         }
 
@@ -99,14 +99,14 @@ InModuleScope 'Support' {
                 Update-ScubaGear -Source PSGallery -Scope AllUsers
                 Update-ScubaGear -Source GitHub
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
-                Assert-MockCalled Update-ScubaGearFromGitHub -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromGitHub -Times 1
             }
 
             It "Should pass through parameters correctly to PSGallery function" {
                 Update-ScubaGear -Source PSGallery -Scope AllUsers
 
-                Assert-MockCalled Update-ScubaGearFromPSGallery -Times 1
+                Should -Invoke Update-ScubaGearFromPSGallery -Times 1
             }
         }
     }

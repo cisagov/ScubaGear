@@ -48,9 +48,9 @@ InModuleScope 'Support' {
                 $result.ActionsNeeded | Should -BeGreaterThan 0
 
                 # Verify no actual PowerShellGet operations were called
-                Assert-MockCalled Install-Module -Times 0
-                Assert-MockCalled Uninstall-Module -Times 0
-                Assert-MockCalled Install-OPAforSCuBA -Times 0
+                Should -Invoke Install-Module -Times 0
+                Should -Invoke Uninstall-Module -Times 0
+                Should -Invoke Install-OPAforSCuBA -Times 0
             }
 
             It "Should handle PowerShell version check correctly" {
@@ -246,7 +246,7 @@ InModuleScope 'Support' {
 
                 Reset-ScubaGearDependencies -Scope CurrentUser -Confirm:$false
 
-                Assert-MockCalled Install-OPAforSCuBA -Times 1
+                Should -Invoke Install-OPAforSCuBA -Times 1
             }
 
             It "Should not call Install-OPAforSCuBA when OPA is up to date" {
@@ -268,7 +268,7 @@ InModuleScope 'Support' {
 
                 $result = Reset-ScubaGearDependencies -Scope CurrentUser -WhatIf
 
-                Assert-MockCalled Install-OPAforSCuBA -Times 0
+                Should -Invoke Install-OPAforSCuBA -Times 0
                 $result.OpaUpToDate | Should -Not -BeNullOrEmpty
             }
 

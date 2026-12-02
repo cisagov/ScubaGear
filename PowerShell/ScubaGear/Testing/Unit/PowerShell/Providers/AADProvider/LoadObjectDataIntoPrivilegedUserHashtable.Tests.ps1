@@ -19,7 +19,7 @@ InModuleScope ExportAADProvider {
                 throw [System.Exception]::new("Request_ResourceNotFound")
             } -ParameterFilter { $commandlet -eq "Get-MgBetaDirectoryObject" -or $Uri -match "/directoryObjects" } -ModuleName ExportAADProvider
 
-            # Track warnings using Assert-MockCalled further down
+            # Track warnings using Should -Invoke further down
             Mock Write-Warning { }
 
             # Call the function under test

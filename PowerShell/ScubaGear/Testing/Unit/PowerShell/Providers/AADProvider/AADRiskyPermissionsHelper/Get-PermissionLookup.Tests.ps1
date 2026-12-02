@@ -60,7 +60,7 @@ InModuleScope AADRiskyPermissionsHelper {
 
             $Result = Get-PermissionLookup
 
-            Assert-MockCalled Get-RiskyAppPermissionsJson -Times 1 -ModuleName AADRiskyPermissionsHelper
+            Should -Invoke Get-RiskyAppPermissionsJson -Times 1 -ModuleName AADRiskyPermissionsHelper
             $Result["Microsoft Graph"]["Delegated"]["66666666-6666-6666-6666-666666666666"].RiskLevel | Should -Be "Low"
         }
     }
