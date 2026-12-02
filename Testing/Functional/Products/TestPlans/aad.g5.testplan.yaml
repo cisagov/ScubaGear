@@ -7,7 +7,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -42,7 +42,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -66,7 +66,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -104,7 +104,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -140,7 +140,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -176,7 +176,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -214,7 +214,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -258,7 +258,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -294,7 +294,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -333,7 +333,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -369,7 +369,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -406,7 +406,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
@@ -443,7 +443,7 @@ TestPlan:
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.2.1v2 Users detected as high risk SHALL be required to remediate risk
+              displayName: MS.AAD.2.1v1 Users detected as high risk SHALL be blocked
               updates:
                 State: enabled
                 Conditions:
