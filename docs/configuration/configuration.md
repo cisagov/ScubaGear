@@ -285,7 +285,7 @@ CapExclusions are supported for the following policies:
 
 Users and groups exempted in `MS.AAD.2.1v2` do not have to use phishing-resistant MFA to remediate user risk, but they must be targeted by a conditional access policy that meets `MS.AAD.2.5v1`, which requires MFA. ScubaGear reads the `MS.AAD.2.1v2` exemptions from the configuration file when evaluating `MS.AAD.2.5v1`. `MS.AAD.2.5v1` is not applicable when no exempted principal needs MFA coverage. List the principals that need MFA coverage only under `MS.AAD.2.1v2`. A user or group that is intentionally excluded from **both** policies (for example, an emergency access account) is an approved exception: list it under `CapExclusions` for both `MS.AAD.2.1v2` and `MS.AAD.2.5v1`, and it does not need MFA coverage.
 
-Microsoft Entra ID does not support the "Require risk remediation" grant control for guest and external users, so `MS.AAD.2.5v1` does not require MFA coverage for them. Guest and external user types can always be excluded from the `MS.AAD.2.1v2` and `MS.AAD.2.5v1` policies without listing them in `GuestUserTypes`; they are instead blocked at high and medium user risk by `MS.AAD.2.6v1`.
+Microsoft Entra ID does not support the "Require risk remediation" grant control for guest and external users, so `MS.AAD.2.5v1` does not require MFA coverage for them. Guest and external user types can always be excluded from the `MS.AAD.2.1v2` and `MS.AAD.2.5v1` policies without listing them in `GuestUserTypes`; they are instead blocked at high user risk by `MS.AAD.2.6v1`.
 
 ```yaml
 Aad:

@@ -107,7 +107,7 @@ Aad:
   # Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk using MFA, and reauthenticate on every sign-in.
   MS.AAD.2.5v1: *CommonCapExclusions
 
-  # Guest and external users detected as high or medium risk SHALL be blocked.
+  # Guest and external users detected as high risk SHALL be blocked.
   MS.AAD.2.6v1: *CommonCapExclusions
 
   # Phishing-resistant MFA SHALL be enforced for all users.

@@ -497,7 +497,7 @@ tests contains {
 #--
 
 # "Require risk remediation" is not supported for guest and external users, so they
-# are blocked instead when detected as high or medium user risk.
+# are blocked instead when detected as high user risk.
 AllGuestOrExternalUserTypes := {
     "internalGuest",
     "b2bCollaborationGuest",
@@ -533,7 +533,7 @@ BlockGuestUserRiskBaseCheck(policy) if {
 
     ### Conditional access checks specific to this policy
     TargetsAllGuestsAndExternalUsers(policy)
-    TargetsHighAndMediumUserRisk(policy)
+    "high" in policy.Conditions.UserRiskLevels
     "block" in policy.GrantControls.BuiltInControls
     NoSignInRiskLevels(policy)
     ###

@@ -118,11 +118,11 @@ Describe -Tag 'Analyzer' -Name 'Config Analyzer handles policy exemption relatio
             @($block.validationLogic.requirements.conditions.signInRiskLevels) | Should -Be @('high')
         }
 
-        It 'models MS.AAD.2.6v1 as a block policy for high and medium user risk instead of risk remediation' {
+        It 'models MS.AAD.2.6v1 as a block policy for high user risk instead of risk remediation' {
             $entry = $baseline.baselineValidations.aad | Where-Object id -EQ 'MS.AAD.2.6v1'
             $requirements = $entry.validationLogic.requirements
             $entry.exclusionField | Should -Be 'CapExclusions'
-            @($requirements.conditions.userRiskLevels) | Should -Be @('high', 'medium')
+            @($requirements.conditions.userRiskLevels) | Should -Be @('high')
             $requirements.grantControls.builtInControls | Should -Contain 'block'
             $requirements.grantControls.builtInControls | Should -Not -Contain 'riskRemediation'
             $entry.notes | Should -Match 'not supported for guest and external users'

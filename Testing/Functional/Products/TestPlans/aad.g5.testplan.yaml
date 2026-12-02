@@ -923,12 +923,12 @@ TestPlan:
         Postconditions: []
         ExpectedResult: true
 
-  # Guest and external users do not support risk remediation, so they are blocked at high or medium user risk.
+  # Guest and external users do not support risk remediation, so they are blocked at high user risk.
   # The MS.AAD.2.3v1 policy of the cached tenant is updated to build the block policy.
   - PolicyId: MS.AAD.2.6v1
     TestDriver: ScubaCached
     Tests:
-      - TestDescription: MS.AAD.2.6v1 Compliant case - all guest and external user types are blocked at high and medium user risk
+      - TestDescription: MS.AAD.2.6v1 Compliant case - all guest and external user types are blocked at high user risk
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -951,14 +951,40 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high", "medium"]
+                  UserRiskLevels: ["high"]
                   SignInRiskLevels: []
                 GrantControls:
                   BuiltInControls:
                     - block
         Postconditions: []
         ExpectedResult: true
-      - TestDescription: MS.AAD.2.6v1 Compliant case - all users are blocked at high and medium user risk
+      - TestDescription: MS.AAD.2.6v1 Compliant case - all users are blocked at high user risk
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: MS.AAD.2.3v1 Sign-ins detected as high risk SHALL be blocked
+              updates:
+                State: enabled
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    IncludeRoles: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                  UserRiskLevels: ["high"]
+                  SignInRiskLevels: []
+                GrantControls:
+                  BuiltInControls:
+                    - block
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.2.6v1 Compliant case - medium user risk is also blocked
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -1009,7 +1035,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high", "medium"]
+                  UserRiskLevels: ["high"]
                   SignInRiskLevels: []
                 GrantControls:
                   BuiltInControls:
@@ -1039,14 +1065,14 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high", "medium"]
+                  UserRiskLevels: ["high"]
                   SignInRiskLevels: []
                 GrantControls:
                   BuiltInControls:
                     - block
         Postconditions: []
         ExpectedResult: false
-      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - only high user risk is targeted
+      - TestDescription: MS.AAD.2.6v1 Non-Compliant case - only medium user risk is targeted
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
@@ -1065,7 +1091,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high"]
+                  UserRiskLevels: ["medium"]
                   SignInRiskLevels: []
                 GrantControls:
                   BuiltInControls:
@@ -1091,7 +1117,7 @@ TestPlan:
                   Applications:
                     IncludeApplications: ["All"]
                     ExcludeApplications: []
-                  UserRiskLevels: ["high", "medium"]
+                  UserRiskLevels: ["high"]
                   SignInRiskLevels: []
                 GrantControls:
                   BuiltInControls:

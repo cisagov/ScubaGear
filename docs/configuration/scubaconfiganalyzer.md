@@ -162,7 +162,7 @@ Some controls are linked: the users and groups you **exempt** from
 Access policy that meets `MS.AAD.2.5v1` (risk remediation with MFA). `MS.AAD.2.5v1` reads those
 exemptions from the `MS.AAD.2.1v2` section of the configuration, so do not repeat them under
 `MS.AAD.2.5v1`. Guest and external user types are not part of this relationship because risk
-remediation is not supported for them; `MS.AAD.2.6v1` blocks them at high and medium user risk.
+remediation is not supported for them; `MS.AAD.2.6v1` blocks them at high user risk.
 The relationship is defined in `schemaMetadata.policyExclusionRelationships` of
 `ScubaConfigSchema.json`.
 

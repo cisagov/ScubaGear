@@ -199,7 +199,7 @@ Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk 
     - [T1078.004: Cloud Accounts](https://attack.mitre.org/techniques/T1078/004/)
 
 #### MS.AAD.2.6v1
-Guest and external users detected as high or medium risk SHALL be blocked.
+Guest and external users detected as high risk SHALL be blocked.
 
 [![BOD 25-01 Requirement](https://img.shields.io/badge/BOD_25--01_Requirement-C41230)](https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services)
 [![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
@@ -207,9 +207,9 @@ Guest and external users detected as high or medium risk SHALL be blocked.
 
 <!--Policy: MS.AAD.2.6v1; Criticality: SHALL -->
 <!--ExclusionType: CapExclusions-->
-- _Rationale:_ Microsoft Entra ID cannot revoke the sessions of guest and external users, so "Require risk remediation" is not supported for them and MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Blocking guest and external users detected as high or medium risk prevents compromised external accounts from accessing the tenant.
+- _Rationale:_ Microsoft Entra ID cannot revoke the sessions of guest and external users, so "Require risk remediation" is not supported for them and MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Blocking guest and external users detected as high risk prevents compromised external accounts from accessing the tenant.
 - _Last modified:_ December 2026
-- _Note:_ The policy must apply to all guest and external user types (B2B collaboration guest users, B2B collaboration member users, B2B direct connect users, local guest users, service provider users, and other external users) from all external Microsoft Entra organizations, or to all users. Selecting only specific external organizations leaves guests from other organizations uncovered. Both the High and Medium user risk levels must be selected in the same policy, and the policy must use the "Block access" grant control. User risk and sign-in risk conditions must not be combined in the same policy.
+- _Note:_ The policy must apply to all guest and external user types (B2B collaboration guest users, B2B collaboration member users, B2B direct connect users, local guest users, service provider users, and other external users) from all external Microsoft Entra organizations, or to all users. Selecting only specific external organizations leaves guests from other organizations uncovered. The High user risk level must be selected, and the policy must use the "Block access" grant control. Medium user risk may also be selected but is not required. User risk and sign-in risk conditions must not be combined in the same policy.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
@@ -336,7 +336,7 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
 
 "Require risk remediation" is [not supported for guest and external users](https://learn.microsoft.com/en-us/entra/id-protection/concept-identity-protection-policies#special-considerations), so MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Block them instead when they are detected as risky.
 
-1.  Create a Conditional Access policy blocking guest and external users determined high- or medium-risk by the Identity Protection service. Configure the following policy settings in the new Conditional Access policy per the values below:
+1.  Create a Conditional Access policy blocking guest and external users determined high-risk by the Identity Protection service. Configure the following policy settings in the new Conditional Access policy per the values below:
 
 <pre>
   Users > Include > <b>Select users and groups</b> > <b>Guest or external users</b> > select all of the following:
@@ -351,8 +351,7 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
 
   Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>
 
-  Conditions > User risk > Configure > <b>Yes</b> > Configure user risk levels needed for policy to be enforced > <b>High</b> and <b>Medium</b>
-  (both levels must be selected in this single policy)
+  Conditions > User risk > Configure > <b>Yes</b> > Configure user risk levels needed for policy to be enforced > <b>High</b>
 
   Access controls > Grant > <b>Block access</b>
 </pre>
