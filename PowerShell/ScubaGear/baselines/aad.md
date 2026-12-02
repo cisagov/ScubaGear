@@ -308,7 +308,8 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
     <b>Local guest users</b>
     <b>Service provider users</b>
     <b>Other external users</b>
-  (guest and external users cannot remediate risk; this exclusion is part of the policy configuration and does not need to be listed in the configuration file)
+  (guest and external users cannot remediate risk; this exclusion is part of the policy configuration and does not need to be listed in the configuration file.
+  Note: the Exclude > Guest or external users option is only available when <b>All users</b> is selected under Include. If you include specific users and groups instead, no guest exclusion is needed)
 
   Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>
 
@@ -328,7 +329,7 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
 
 4.  Exclude emergency access or break-glass accounts from the policy, in accordance with the [Conditional Access policy exclusions guidance](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions).
 
-5.  "Require risk remediation" is not supported for guest and external users, so they cannot meet this requirement. The policy MUST exclude all guest and external user types as shown in the settings above; these exclusions are always accepted and do not need to be listed in the configuration file. Cover them with the MS.AAD.2.6v1 policy.
+5.  "Require risk remediation" is not supported for guest and external users, so they cannot meet this requirement. If the policy includes **All users**, it MUST exclude all guest and external user types as shown in the settings above. The **Exclude** > **Guest or external users** option is only available when **All users** is selected, so a policy that includes only specific users and groups does not need (and cannot use) the exclusion. These exclusions are always accepted and do not need to be listed in the configuration file. Cover guest and external users with the MS.AAD.2.6v1 policy.
 
 6.  Set **Enable policy** to **Report-only**, review the results using [policy impact or report-only mode](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-report-only#reviewing-results), and then set **Enable policy** to **On**.
 
