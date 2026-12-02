@@ -192,7 +192,7 @@ Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk 
 <!--ExclusionType: CapExclusions-->
 - _Rationale:_ Accounts that cannot use phishing-resistant MFA and are exempted from MS.AAD.2.1v2 must still remediate user risk, otherwise a compromised account would retain access. This policy ensures those accounts remediate their risk with MFA rather than being left without a risk-based control.
 - _Last modified:_ December 2026
-- _Note:_ This policy is only applicable when users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. A user or group that is listed in the configuration file under both MS.AAD.2.1v2 and MS.AAD.2.5v1 is an approved exception to both policies and does not need MFA coverage. The policy must target every other exempted user and group (or all users), must not exclude them, must select both the High and Medium user risk levels in the same policy, and must use the "Require risk remediation" grant control with an authentication strength that allows MFA methods that are not phishing-resistant, combined using AND, with a sign-in frequency of "Every time". The legacy "Require multifactor authentication" grant control is not accepted in place of "Require risk remediation". User risk and sign-in risk conditions must not be combined in the same policy. External guest user types (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users) are not covered by this policy because Microsoft Entra ID does not support "Require risk remediation" for them; see MS.AAD.2.6v1. When the policy includes all users, it MUST exclude these external guest user types, which does not need to be listed in the configuration file. Local guest users can remediate their risk and remain in scope.
+- _Note:_ This policy is only applicable when users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. A user or group that is listed in the configuration file under both MS.AAD.2.1v2 and MS.AAD.2.5v1 is an approved exception to both policies and does not need MFA coverage. The policy must target every other exempted user and group (or all users), must not exclude them, must select both the High and Medium user risk levels in the same policy, and must use the "Require risk remediation" grant control with an authentication strength that allows MFA methods that are not phishing-resistant, combined using AND, with a sign-in frequency of "Every time". The legacy "Require multifactor authentication" grant control is not accepted in place of "Require risk remediation". User risk and sign-in risk conditions must not be combined in the same policy. External guest user types (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users) are not covered by this policy because Microsoft Entra ID does not support "Require risk remediation" for them; see MS.AAD.2.6v1. Local guest users can remediate their risk and remain in scope.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
@@ -301,16 +301,6 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
   Users > Include > <b>Select users and groups</b> > select every user and group excluded from the MS.AAD.2.1v2 policy
   (or <b>All users</b>, in which case this policy is evaluated together with the MS.AAD.2.1v2 policy)
 
-  Users > Exclude > <b>Guest or external users</b> > select all of the following:
-    <b>B2B collaboration guest users</b>
-    <b>B2B collaboration member users</b>
-    <b>B2B direct connect users</b>
-    <b>Service provider users</b>
-    <b>Other external users</b>
-  (external users cannot remediate risk; this exclusion is part of the policy configuration and does not need to be listed in the configuration file.
-  Do not exclude <b>Local guest users</b>: they can remediate risk and must stay in scope.
-  Note: the Exclude > Guest or external users option is only available when <b>All users</b> is selected under Include. If you include specific users and groups instead, no guest exclusion is needed)
-
   Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>
 
   Conditions > User risk > Configure > <b>Yes</b> > Configure user risk levels needed for policy to be enforced > <b>High</b> and <b>Medium</b>
@@ -329,9 +319,7 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
 
 4.  Exclude emergency access or break-glass accounts from the policy, in accordance with the [Conditional Access policy exclusions guidance](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions).
 
-5.  "Require risk remediation" is not supported for external users (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users), so they cannot meet this requirement. If the policy includes **All users**, it MUST exclude these external guest user types from all external Microsoft Entra organizations as shown in the settings above. The **Exclude** > **Guest or external users** option is only available when **All users** is selected, so a policy that includes only specific users and groups does not need (and cannot use) the exclusion. The exclusion is always accepted and does not need to be listed in the configuration file. Local guest users can remediate their risk, so do not exclude them unless they are listed in the configuration file as exclusions for MS.AAD.2.5v1. Cover the external users with the MS.AAD.2.6v1 policy.
-
-6.  Set **Enable policy** to **Report-only**, review the results using [policy impact or report-only mode](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-report-only#reviewing-results), and then set **Enable policy** to **On**.
+5.  Set **Enable policy** to **Report-only**, review the results using [policy impact or report-only mode](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-report-only#reviewing-results), and then set **Enable policy** to **On**.
 
 #### MS.AAD.2.6v1 Instructions
 
