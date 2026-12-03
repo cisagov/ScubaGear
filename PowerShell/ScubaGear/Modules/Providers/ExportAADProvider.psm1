@@ -1,3 +1,5 @@
+using module '..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module -Name $PSScriptRoot/../Utility/Utility.psm1 -Function Invoke-GraphDirectly, Resolve-ScubaOrganization, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest
 Import-Module -Name $PSScriptRoot/../Utility/ScubaLogging.psm1 -Function Trace-ScubaFunction, Write-ScubaLog
 
@@ -21,6 +23,7 @@ function Export-AADProvider {
     [CmdletBinding()]
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -379,6 +382,7 @@ function Get-AADTenantDetail {
     #>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -435,6 +439,7 @@ function Get-PrivilegedUser {
         $TenantHasPremiumLicense,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -548,6 +553,7 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
 
         [Parameter(Mandatory=$true)]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment,
 
         # This describes the type of Entra Id object that the parameter ObjectId is referencing.
@@ -754,6 +760,7 @@ function GetConfigurationsForPimGroups{
         [array]$AllRoleAssignments,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
 
@@ -866,6 +873,8 @@ function GetConfigurationsForRoles{
         The array of privileged role objects to enrich. Assignments and configuration rules are added to each role in place.
     .PARAMETER AllRoleAssignments
         The set of role assignment objects used to determine which users and groups are assigned to each role.
+    .PARAMETER M365Environment
+        The M365 environment to run against. Accepted values come from ScubaConfig schema metadata.
     .FUNCTIONALITY
         Internal
     #>
@@ -876,7 +885,13 @@ function GetConfigurationsForRoles{
 
         [ValidateNotNullOrEmpty()]
         [array]
-        $AllRoleAssignments
+        $AllRoleAssignments,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]
+        $M365Environment
     )
 
     # Get all the configuration settings (aka rules) for all the roles in the tenant. API information is contained within the Permissions JSON file, however the filter is being defined here since ScubaGear uses this API in other areas that require a different filter.
@@ -932,6 +947,7 @@ function Get-PrivilegedRole {
         $TenantHasPremiumLicense,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -957,7 +973,7 @@ function Get-PrivilegedRole {
         # Each of the helper functions below add configuration settings (aka rules) to the role array.
         # Get the PIM configurations for the roles
         Trace-ScubaFunction -FunctionName "GetConfigurationsForRoles" -LogErrors $false -ScriptBlock {
-            GetConfigurationsForRoles -PrivilegedRoleArray $PrivilegedRoleArray -AllRoleAssignments $AllRoleAssignments
+            GetConfigurationsForRoles -PrivilegedRoleArray $PrivilegedRoleArray -AllRoleAssignments $AllRoleAssignments -M365Environment $M365Environment
         }
         # Get the PIM configurations for the groups
         $AllRoleAssignments += $AllEligibleRoleAssignments # Add eligible only for PIM groups
