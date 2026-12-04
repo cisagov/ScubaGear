@@ -2764,7 +2764,7 @@ function Set-PowerBIAppRegistration {
         [string]$M365Environment,
 
         [Parameter(Mandatory = $false)]
-        [string]$GroupName = "ScubaGear PowerBI Service Principals",
+        [string]$GroupName = [ScubaConfig]::ScubaDefault('PowerBISecurityGroupName'),
 
         [Parameter(Mandatory = $false)]
         [switch]$Force,
