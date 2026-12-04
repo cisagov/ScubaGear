@@ -127,6 +127,8 @@ Parameters can be passed to the `New-SCuBAConfig` cmdlet to pre-populate values 
 New-SCuBAConfig -Organization "example.onmicrosoft.com" -ProductNames "aad,securitysuite"
 ```
 
+Use `-ExclusionPolicy` to generate templates only for specific policies. Policies whose assessment reads another policy's exemptions are generated together with it, so `-ExclusionPolicy MS.AAD.2.1v2` also generates the `MS.AAD.2.5v1` template. `-OmitPolicy`, `-AnnotatePolicy`, and `-ExclusionPolicy` map a replaced policy ID (for example `MS.AAD.2.1v1`, now `MS.AAD.2.1v2`) to its replacement (with a warning) and skip removed policies.
+
 The generated file can then be manually edited to add your specific configuration settings.
 
 ## Annotate Policies
@@ -144,7 +146,7 @@ Example policy annotations configuration:
 
 ```yaml
 AnnotatePolicy:
-  MS.AAD.2.1v1:
+  MS.AAD.2.1v2:
     IncorrectResult: false
     Comment: "Remediation scheduled for Q2 2024"
     RemediationDate: 2025-06-30
@@ -212,7 +214,7 @@ Aad:
       GuestUserTypes:
         - b2bCollaborationGuest
         - b2bCollaborationMember
-  MS.AAD.2.1v1:
+  MS.AAD.2.1v2:
     CapExclusions:
       Users:
         - "12345678-1234-1234-1234-123456789012"  # Emergency access account 1
@@ -270,14 +272,34 @@ The `Aad` top level key allows the user to specify configurations specific to th
 CapExclusions are supported for the following policies:
 
 - MS.AAD.1.1v1
-- MS.AAD.2.1v1
+- MS.AAD.2.1v2
 - MS.AAD.2.3v1
+- MS.AAD.2.5v1
+- MS.AAD.2.6v1
 - MS.AAD.3.1v1
 - MS.AAD.3.2v2
 - MS.AAD.3.6v1
 - MS.AAD.3.7v1
 - MS.AAD.3.8v1
 - MS.AAD.3.9v1
+
+Users and groups exempted in `MS.AAD.2.1v2` do not have to use phishing-resistant MFA to remediate user risk, but they must be targeted by a conditional access policy that meets `MS.AAD.2.5v1`, which requires MFA. ScubaGear reads the `MS.AAD.2.1v2` exemptions from the configuration file when evaluating `MS.AAD.2.5v1`. `MS.AAD.2.5v1` is not applicable when no exempted principal needs MFA coverage. List the principals that need MFA coverage only under `MS.AAD.2.1v2`. A user or group that is intentionally excluded from **both** policies (for example, an emergency access account) is an approved exception: list it under `CapExclusions` for both `MS.AAD.2.1v2` and `MS.AAD.2.5v1`, and it does not need MFA coverage.
+
+Microsoft Entra ID does not support the "Require risk remediation" grant control for external users (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users), so `MS.AAD.2.5v1` does not require MFA coverage for them. The `MS.AAD.2.1v2` policy, and the `MS.AAD.2.5v1` policy when it includes all users, must exclude those external guest user types. That exclusion needs no `GuestUserTypes` entry in the configuration file. The external users are instead blocked at high user risk by `MS.AAD.2.6v1`. Local guest users (`internalGuest`) can remediate their risk, so they stay in scope of `MS.AAD.2.1v2` and `MS.AAD.2.5v1`; excluding them is a normal exclusion that must be listed under `GuestUserTypes`.
+
+```yaml
+Aad:
+  MS.AAD.2.1v2:
+    CapExclusions:
+      Users:
+        - "12345678-1234-1234-1234-123456789012"  # Emergency access account, excluded from both policies
+  MS.AAD.2.5v1:
+    CapExclusions:
+      Users:
+        - "12345678-1234-1234-1234-123456789012"  # Same account, approved exception to the MFA policy
+```
+
+Other `CapExclusions` under `MS.AAD.2.5v1` apply to the MFA policy itself. If `MS.AAD.2.1v2` has exemptions and `MS.AAD.2.5v1` is listed in `OmitPolicy`, ScubaGear warns that the exempted principals have no risk remediation policy assessed.
 
 #### Agent Conditional Access Policy Exclusions
 
