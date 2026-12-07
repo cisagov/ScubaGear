@@ -1,3 +1,5 @@
+using module '..\..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module -Name $PSScriptRoot/../../Utility/Utility.psm1 -Function Invoke-GraphDirectly, Resolve-ScubaOrganization, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest
 
 # Module-scoped cache for RiskyAppPermissions.json - loaded once, reused across all function calls
@@ -7,6 +9,7 @@ $script:CachedPermissionLookup = $null
 function Get-ResourcePermissions {
     param(
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 
@@ -407,6 +410,7 @@ function Get-ApplicationsWithRiskyPermissions {
     ##>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 
@@ -546,6 +550,7 @@ function Get-ServicePrincipalsWithRiskyPermissions {
     ##>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 
@@ -684,6 +689,7 @@ function Get-ServicePrincipalsWithRiskyDelegatedPermissionClassifications {
     ##>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 
@@ -897,6 +903,7 @@ function Format-RiskyThirdPartyServicePrincipals {
         $RiskySPs,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 

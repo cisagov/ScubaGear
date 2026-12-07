@@ -1,3 +1,5 @@
+using module '..\..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module -Name $PSScriptRoot/../../Utility/Utility.psm1 -Function Invoke-GraphDirectly
 
 function Get-AppManagementPoliciesApplyTo {
@@ -21,6 +23,7 @@ function Get-AppManagementPoliciesApplyTo {
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
