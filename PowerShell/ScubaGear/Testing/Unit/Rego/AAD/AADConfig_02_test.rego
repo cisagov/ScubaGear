@@ -638,6 +638,13 @@ SignInRiskFailedStr :=
 
 SignInRiskNotTargetedStr(Prefix, Ids) := $"{Prefix}. {SignInRiskNotTargetedMsg}: {Ids}. <a href='#caps'>View all CA policies</a>"
 
+# The same message when the membership of some groups could not be read
+SignInRiskNotTargetedUnreadStr(Prefix, Ids, Unread) := concat("", [
+    $"{Prefix}. {SignInRiskNotTargetedMsg}: {Ids}. ",
+    $"Group membership could not be read for {Unread}, so those groups are only matched by object ID. ",
+    "<a href='#caps'>View all CA policies</a>"
+])
+
 SignInRiskNotTargetedMsg := concat("", [
     "The following user(s) or group(s) are excluded from the MS.AAD.2.3v2 policy ",
     "but not targeted by a policy that meets this requirement"
@@ -1068,9 +1075,10 @@ test_PasswordSignInRisk_ExcludedUserNotTargeted_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.3v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.3v2"].CapExclusions.Groups as [SignInRiskGroupA, SignInRiskGroupB]
 
-    ReportDetailStr := SignInRiskNotTargetedStr(
+    ReportDetailStr := SignInRiskNotTargetedUnreadStr(
         "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy",
-        SignInRiskGroupB
+        SignInRiskGroupB,
+        $"{SignInRiskGroupA}, {SignInRiskGroupB}"
     )
     TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
 }
@@ -1122,8 +1130,9 @@ test_PasswordSignInRisk_NoPolicy_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.3v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.3v2"].CapExclusions.Groups as [SignInRiskGroupA]
 
-    ReportDetailStr := SignInRiskNotTargetedStr(
+    ReportDetailStr := SignInRiskNotTargetedUnreadStr(
         "0 conditional access policy(s) found that meet(s) all requirements",
+        SignInRiskGroupA,
         SignInRiskGroupA
     )
     TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
@@ -1226,8 +1235,9 @@ test_PasswordSignInRisk_ExcludedFromAllPasswordlessPolicies_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.3v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.3v2"].CapExclusions.Groups as [SignInRiskGroupA, SignInRiskGroupB]
 
-    ReportDetailStr := SignInRiskNotTargetedStr(
+    ReportDetailStr := SignInRiskNotTargetedUnreadStr(
         "0 conditional access policy(s) found that meet(s) all requirements",
+        SignInRiskGroupA,
         SignInRiskGroupA
     )
     TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
@@ -1363,6 +1373,243 @@ test_PasswordSignInRisk_NoLicense_Incorrect if {
                         with input.service_plans as [ServicePlans[0]]
 
     TestResult("MS.AAD.2.4v1", Output, SignInRiskNoLicenseStr, false) == true
+}
+
+# Users and groups are compared by object ID first, group membership is only used for the IDs that do not match
+SignInRiskUserB := "5f1d6d6e-0b8e-4f0b-9a52-1d1c7c3f0a01"
+
+SignInRiskUserC := "5f1d6d6e-0b8e-4f0b-9a52-1d1c7c3f0a02"
+
+SignInRiskUserD := "5f1d6d6e-0b8e-4f0b-9a52-1d1c7c3f0a03"
+
+SignInRiskPasswordlessExcluding(Users, Groups) := json.patch(SignInRiskPasswordless, [
+    {"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": Users},
+    {"op": "add", "path": "Conditions/Users/ExcludeGroups", "value": Groups}
+])
+
+SignInRiskPasswordTargeting(Users, Groups) := json.patch(SignInRiskPassword, [
+    {"op": "replace", "path": "Conditions/Users/IncludeUsers", "value": Users},
+    {"op": "replace", "path": "Conditions/Users/IncludeGroups", "value": Groups}
+])
+
+SignInRiskConfig(Users, Groups) := {
+    "CapExclusions": {"Users": Users, "Groups": Groups, "Applications": [], "GuestUserTypes": []}
+}
+
+SignInRiskMembershipNotTargetedStr(Ids) := SignInRiskNotTargetedStr(
+    "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy",
+    Ids
+)
+
+# Reported when users or groups are covered through group membership instead of matching IDs
+SignInRiskMembershipNote(Ids) := concat(" ", [
+    "The following user(s) or group(s) excluded from the MS.AAD.2.3v2 policy are covered through group membership",
+    $"rather than matching object IDs: {Ids}.",
+    "For ease of governance, exclude and target the same users and groups in both policies."
+])
+
+SignInRiskMembershipPassedStr(Ids) := concat(" ", [
+    "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy.",
+    SignInRiskMembershipNote(Ids),
+    "<a href='#caps'>View all CA policies</a>"
+])
+
+# A user excluded from the MS.AAD.2.3v2 policy is a member of a group targeted by this control
+test_PasswordSignInRisk_ExcludedUserInTargetedGroup_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserB], [])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupA: [SignInRiskUserB, SignInRiskUserC]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserB], [])
+
+    TestResult("MS.AAD.2.3v2", Output, SignInRiskPassedStr("Test Policy"), true) == true
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskMembershipPassedStr(SignInRiskUserB), true) == true
+}
+
+# A group excluded from the MS.AAD.2.3v2 policy has all of its members targeted individually
+test_PasswordSignInRisk_ExcludedGroupMembersTargetedIndividually_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([SignInRiskUserB, SignInRiskUserC], [])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupB: [SignInRiskUserB, SignInRiskUserC]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskMembershipPassedStr(SignInRiskGroupB), true) == true
+}
+
+# A group excluded from the MS.AAD.2.3v2 policy has its members targeted through another group
+test_PasswordSignInRisk_ExcludedGroupMembersInTargetedGroup_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {
+                            SignInRiskGroupA: [SignInRiskUserB, SignInRiskUserC, SignInRiskUserD],
+                            SignInRiskGroupB: [SignInRiskUserB, SignInRiskUserC]
+                        }
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskMembershipPassedStr(SignInRiskGroupB), true) == true
+}
+
+# Members that are intentionally excluded from this control are not required to be targeted
+test_PasswordSignInRisk_ExcludedGroupMemberExcludedFromThisControl_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := json.patch(SignInRiskPasswordTargeting([SignInRiskUserB], []),
+                [{"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": [SignInRiskUserC]}])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupB: [SignInRiskUserB, SignInRiskUserC]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+                        with input.scuba_config.Aad["MS.AAD.2.4v1"] as SignInRiskConfig([SignInRiskUserC], [])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskMembershipPassedStr(SignInRiskGroupB), true) == true
+}
+
+# The note about membership coverage is also shown when other users are not targeted
+test_PasswordSignInRisk_MembershipCoverageWithUntargetedUser_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserB, SignInRiskUserC], [])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupA: [SignInRiskUserB]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserB, SignInRiskUserC], [])
+
+    ReportDetailStr := concat(" ", [
+        $"1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy. {SignInRiskNotTargetedMsg}: {SignInRiskUserC}.",
+        SignInRiskMembershipNote(SignInRiskUserB),
+        "<a href='#caps'>View all CA policies</a>"
+    ])
+    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+}
+
+# A user excluded from both policies by ID, or a group targeted by ID, does not need the note
+test_PasswordSignInRisk_NoMembershipNoteWhenIDsMatch_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserB], [SignInRiskGroupB])
+    PasswordCAP := json.patch(SignInRiskPasswordTargeting([], [SignInRiskGroupB]),
+                [{"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": [SignInRiskUserB]}])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupB: [SignInRiskUserC]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserB], [SignInRiskGroupB])
+                        with input.scuba_config.Aad["MS.AAD.2.4v1"] as SignInRiskConfig([SignInRiskUserB], [])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskPassedStr("Password Policy"), true) == true
+}
+
+# A group without members does not affect any user
+test_PasswordSignInRisk_ExcludedGroupWithoutMembers_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupA: [SignInRiskUserB], SignInRiskGroupB: []}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskPassedStr("Password Policy"), true) == true
+}
+
+# The group is targeted by ID so its membership is not needed
+test_PasswordSignInRisk_ExcludedGroupMatchesByID_Correct if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupB])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskPassedStr("Password Policy"), true) == true
+}
+
+# The user is not a member of any group targeted by this control
+test_PasswordSignInRisk_ExcludedUserNotInTargetedGroup_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserB], [])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupA: [SignInRiskUserC]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserB], [])
+
+    TestResult("MS.AAD.2.4v1", Output, SignInRiskMembershipNotTargetedStr(SignInRiskUserB), false) == true
+}
+
+# Only some members of the excluded group are targeted, the members that are not targeted are listed
+test_PasswordSignInRisk_ExcludedGroupPartiallyTargeted_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([SignInRiskUserB], [])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupB: [SignInRiskUserB, SignInRiskUserC, SignInRiskUserD]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    ReportDetailStr := SignInRiskMembershipNotTargetedStr(
+        $"{SignInRiskGroupB} (members not targeted: {SignInRiskUserC}, {SignInRiskUserD})"
+    )
+    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+}
+
+# Users and groups that are not targeted are all listed
+test_PasswordSignInRisk_ExcludedUserAndGroupNotTargeted_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserC], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([SignInRiskUserB], [])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {SignInRiskGroupB: [SignInRiskUserB, SignInRiskUserD]}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserC], [SignInRiskGroupB])
+
+    ReportDetailStr := SignInRiskMembershipNotTargetedStr(
+        $"{SignInRiskUserC}, {SignInRiskGroupB} (members not targeted: {SignInRiskUserD})"
+    )
+    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+}
+
+# The members of the excluded group could not be read so they are not assumed to be targeted
+test_PasswordSignInRisk_ExcludedGroupMembersUnreadable_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([], [SignInRiskGroupB])
+    PasswordCAP := SignInRiskPasswordTargeting([SignInRiskUserB], [])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([], [SignInRiskGroupB])
+
+    ReportDetailStr := SignInRiskNotTargetedUnreadStr(
+        "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy",
+        SignInRiskGroupB,
+        SignInRiskGroupB
+    )
+    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+}
+
+# The members of the targeted group could not be read so the excluded user is not assumed to be in it
+test_PasswordSignInRisk_TargetedGroupMembersUnreadable_Incorrect if {
+    PasswordlessCAP := SignInRiskPasswordlessExcluding([SignInRiskUserB], [])
+    PasswordCAP := SignInRiskPasswordTargeting([], [SignInRiskGroupA])
+
+    Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
+                        with input.service_plans as ServicePlans
+                        with input.group_members as {}
+                        with input.scuba_config.Aad["MS.AAD.2.3v2"] as SignInRiskConfig([SignInRiskUserB], [])
+
+    ReportDetailStr := SignInRiskNotTargetedUnreadStr(
+        "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy",
+        SignInRiskUserB,
+        SignInRiskGroupA
+    )
+    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
 }
 #--
 

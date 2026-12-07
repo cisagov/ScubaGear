@@ -422,14 +422,149 @@ PasswordSignInRiskTargetsAll := true if {
     ContainsValue(CAPolicy.Conditions.Users.IncludeUsers, "All") == true
 }
 
-# Users and groups excluded from the MS.AAD.2.3v2 policy that are not
-# targeted by a policy meeting this control. Users excluded from both policies
-# are not included because those exclusions are validated against the config file.
-UncoveredPasswordIds contains Id if {
+# Users that belong to a group referenced by the sign-in risk policies. The provider
+# resolves the members, including members of nested groups, and only lists groups whose
+# membership was read. This is undefined for users and for groups that could not be read.
+GroupMembers(GroupId) := Members if {
+    GroupMembersRead(GroupId)
+    Members := {Id | some Id in input.group_members[GroupId]}
+}
+
+# True if the provider read the members of the group. Groups that could not be read are
+# missing from group_members, as is the whole field when the data comes from an older export.
+GroupMembersRead(GroupId) if {
+    is_array(object.get(object.get(input, "group_members", {}), GroupId, null))
+}
+
+# Groups excluded from the MS.AAD.2.3v2 policy
+PasswordlessExcludedGroupIds contains Id if {
+    some CAPolicy in PasswordlessScopePolicies
+    some Id in CAPolicy.Conditions.Users.ExcludeGroups
+    Id in PasswordlessExcludedIds
+}
+
+# Groups included in or excluded from a policy that meets this control
+PasswordGroupIds contains Id if {
+    some CAPolicy in PasswordSignInRiskPolicies
+    some Id in CAPolicy.Conditions.Users.IncludeGroups
+}
+
+PasswordGroupIds contains Id if {
+    some CAPolicy in PasswordSignInRiskPolicies
+    some Id in CAPolicy.Conditions.Users.ExcludeGroups
+}
+
+# Users that are targeted by or intentionally excluded from a policy that meets
+# this control, either directly or as a member of a group. Exclusions from a policy that
+# meets this control are always listed in the config file, otherwise the policy is not matched.
+PasswordCoveredUserIds contains Id if {
+    some Id in PasswordIncludedIds
+}
+
+PasswordCoveredUserIds contains Id if {
+    some Id in PasswordExcludedIds
+}
+
+PasswordCoveredUserIds contains Member if {
+    some Id in PasswordIncludedIds
+    some Member in GroupMembers(Id)
+}
+
+PasswordCoveredUserIds contains Member if {
+    some Id in PasswordExcludedIds
+    some Member in GroupMembers(Id)
+}
+
+# Users and groups excluded from the MS.AAD.2.3v2 policy that do not appear by ID in
+# this control. The IDs are compared first and the group membership is only
+# looked at for the IDs that do not match.
+UnmatchedPasswordlessIds contains Id if {
     some Id in PasswordlessExcludedIds
     not Id in PasswordExcludedIds
     not Id in PasswordIncludedIds
     not PasswordSignInRiskTargetsAll
+}
+
+# Users and groups excluded from the MS.AAD.2.3v2 policy that are not
+# targeted by a policy meeting this control. Users excluded from both policies
+# are not included because those exclusions are validated against the config file.
+# A user is uncovered unless they are targeted directly or through a group.
+UncoveredPasswordSubjectIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    not Id in PasswordlessExcludedGroupIds
+    not Id in PasswordCoveredUserIds
+}
+
+# A group is uncovered when its membership could not be read
+UncoveredPasswordSubjectIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    Id in PasswordlessExcludedGroupIds
+    not GroupMembersRead(Id)
+}
+
+# A group is uncovered when any of its members are not targeted. A group with
+# no members affects nobody so it is covered.
+UncoveredPasswordSubjectIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    Id in PasswordlessExcludedGroupIds
+    count(GroupMembers(Id) - PasswordCoveredUserIds) > 0
+}
+
+# A group that is only partly covered is listed with the members that are not targeted
+UncoveredEntry(Id) := $"{Id} (members not targeted: {MissingIds})" if {
+    Missing := GroupMembers(Id) - PasswordCoveredUserIds
+    count(Missing) > 0
+    MissingIds := concat(", ", Missing)
+} else := Id
+
+UncoveredPasswordIds contains Entry if {
+    some Id in UncoveredPasswordSubjectIds
+    Entry := UncoveredEntry(Id)
+}
+
+# Users and groups excluded from the MS.AAD.2.3v2 policy that are covered through group
+# membership, instead of matching by ID, are reported so the policies can be made to match.
+PasswordCoveredByMembershipIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    not Id in UncoveredPasswordSubjectIds
+    not Id in PasswordlessExcludedGroupIds
+}
+
+PasswordCoveredByMembershipIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    not Id in UncoveredPasswordSubjectIds
+    count(GroupMembers(Id)) > 0
+}
+
+default MembershipCoverageNotes := []
+MembershipCoverageNotes := [Note] if {
+    count(PasswordCoveredByMembershipIds) > 0
+    Ids := concat(", ", PasswordCoveredByMembershipIds)
+    Note := concat(" ", [
+        "The following user(s) or group(s) excluded from the MS.AAD.2.3v2 policy are covered through group membership",
+        $"rather than matching object IDs: {Ids}.",
+        "For ease of governance, exclude and target the same users and groups in both policies"
+    ])
+}
+
+# Groups whose membership could not be read are only matched by ID
+UnresolvedPasswordGroupIds contains Id if {
+    count(UnmatchedPasswordlessIds) > 0
+    some Id in PasswordGroupIds
+    not GroupMembersRead(Id)
+}
+
+UnresolvedPasswordGroupIds contains Id if {
+    some Id in UnmatchedPasswordlessIds
+    Id in PasswordlessExcludedGroupIds
+    not GroupMembersRead(Id)
+}
+
+default UnresolvedGroupNotes := []
+UnresolvedGroupNotes := [Note] if {
+    count(UnresolvedPasswordGroupIds) > 0
+    GroupIds := concat(", ", UnresolvedPasswordGroupIds)
+    Note := $"Group membership could not be read for {GroupIds}, so those groups are only matched by object ID"
 }
 
 PasswordSignInRiskDetails(Policies, Uncovered) := ReportDetailsArrayLicenseWarningCap(Policies, SignInRiskDescriptionStr) if {
@@ -440,7 +575,13 @@ PasswordSignInRiskDetails(Policies, Uncovered) := ReportDetailsArrayLicenseWarni
         "The following user(s) or group(s) are excluded from the MS.AAD.2.3v2 policy but not targeted by a policy that meets this requirement",
         concat(", ", Uncovered)
     ])
-    Details := concat(". ", [ReportFullDetailsArray(Policies, SignInRiskDescriptionStr), UncoveredMessage, CAPLINK])
+    Details := concat(". ", array.flatten([
+        ReportFullDetailsArray(Policies, SignInRiskDescriptionStr),
+        UncoveredMessage,
+        UnresolvedGroupNotes,
+        MembershipCoverageNotes,
+        CAPLINK
+    ]))
 } else := Details if {
     Count(Policies) > 0
     Count(PasswordlessScopePolicies) == 0
@@ -453,6 +594,14 @@ PasswordSignInRiskDetails(Policies, Uncovered) := ReportDetailsArrayLicenseWarni
     Count(Policies) == 0
     PasswordlessCoversAllUsers
     Details := $"{SignInRiskNotRequiredStr}. {CAPLINK}"
+} else := Details if {
+    Count(Policies) > 0
+    count(MembershipCoverageNotes) > 0
+    Details := concat(". ", array.flatten([
+        ReportFullDetailsArray(Policies, SignInRiskDescriptionStr),
+        MembershipCoverageNotes,
+        CAPLINK
+    ]))
 } else := ReportDetailsArrayLicenseWarningCap(Policies, SignInRiskDescriptionStr)
 
 SignInRiskNotRequiredStr := "No users or groups are excluded from the MS.AAD.2.3v2 policy, so a separate policy for password users is not required"

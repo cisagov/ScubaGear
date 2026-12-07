@@ -40,6 +40,18 @@ function Export-AADProvider {
     $CapHelper = Get-CapTracker
     $CapTableData = $CapHelper.ExportCapPolicies($AllPolicies) # Used in generating the CAP html in the report
 
+    # MS.AAD.2.3v2 and MS.AAD.2.4v1 compare the users and groups excluded from one sign-in risk policy with the ones targeted by the other.
+    # Group members are exported for the groups in those policies so a user is matched when they are targeted through a group.
+    # Only the groups that were read are exported, a group that is missing could not be read.
+    Import-Module $PSScriptRoot/ProviderHelpers/AADGroupMembershipHelper.psm1
+    $GroupMembership = @{}
+    foreach ($Group in @($Tracker.TryCommand("Get-SignInRiskGroupMembers", @{"Policies"=$AllPolicies; "M365Environment"=$M365Environment}))) {
+        if ($Group.Resolved) {
+            $GroupMembership[$Group.Id] = @($Group.MemberIds)
+        }
+    }
+    $GroupMembershipJson = ConvertTo-Json -InputObject $GroupMembership -Depth 3
+
     if ($CapTableData -eq "") {
         # Sanity check, did ExportCapPolicies return something?
         Write-Warning "Error parsing CAP data, empty json returned from ExportCapPolicies."
@@ -322,6 +334,7 @@ function Export-AADProvider {
     # Note the spacing and the last comma in the json is important
     $json = @"
     "conditional_access_policies": $AllPolicies,
+    "group_members": $GroupMembershipJson,
     "cap_table_data": $CapTableData,
     "authorization_policies": $AuthZPolicies,
     "privileged_users": $PrivilegedUsers,
