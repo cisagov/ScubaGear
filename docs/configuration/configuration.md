@@ -271,13 +271,16 @@ CapExclusions are supported for the following policies:
 
 - MS.AAD.1.1v1
 - MS.AAD.2.1v1
-- MS.AAD.2.3v1
+- MS.AAD.2.3v2
+- MS.AAD.2.4v1
 - MS.AAD.3.1v1
 - MS.AAD.3.2v2
 - MS.AAD.3.6v1
 - MS.AAD.3.7v1
 - MS.AAD.3.8v1
 - MS.AAD.3.9v1
+
+> **Note:** Users and groups that authenticate with a password are expected to be excluded from the `MS.AAD.2.3v2` Conditional Access policy and listed in the `MS.AAD.2.3v2` `CapExclusions`. `MS.AAD.2.4v1` verifies that every user and group excluded from the `MS.AAD.2.3v2` policy is targeted by a policy that meets `MS.AAD.2.4v1`. `MS.AAD.2.4v1` fails if no enabled policy meets `MS.AAD.2.3v2`, because the users it must cover cannot be determined. When more than one policy meets `MS.AAD.2.3v2`, a user or group is only checked when every one of those policies excludes it. Exclusions are matched by object ID and group membership is not resolved, so a user excluded from one policy who is also a member of a group excluded from another is not reported. Emergency access accounts excluded from both policies must be listed in the `CapExclusions` of both policies. If no users or groups are excluded from the `MS.AAD.2.3v2` policy, `MS.AAD.2.4v1` passes without a separate policy. When the `MS.AAD.2.3v2` policy excludes a user or group that is not listed in its `CapExclusions`, the policy does not meet `MS.AAD.2.3v2` and the report lists the improperly excluded users and groups. The report for `MS.AAD.2.4v1` then lists any user or group excluded from the `MS.AAD.2.3v2` policy that no `MS.AAD.2.4v1` policy targets. Each excluded user or group is first matched by object ID against the users and groups targeted by, or excluded from, a policy that meets `MS.AAD.2.4v1`. Group membership is only looked at for those that do not match by ID. An excluded user is covered when they are a member of a group the policy targets. An excluded group is covered when every member is targeted by the policy, either individually or through a group. Members of nested groups are included, and members excluded from the `MS.AAD.2.4v1` policy are not required to be targeted. If only some members of an excluded group are targeted, the report lists the members that are not. If the membership of a group cannot be read, the group is only matched by object ID and the report names it. When users or groups are covered only through group membership, the report lists them and recommends that the policies match. For ease of governance, the users and groups excluded from the `MS.AAD.2.3v2` policy should match the users and groups targeted by the `MS.AAD.2.4v1` policy, for example by using the same group in both policies, instead of relying on membership matching.
 
 #### Agent Conditional Access Policy Exclusions
 

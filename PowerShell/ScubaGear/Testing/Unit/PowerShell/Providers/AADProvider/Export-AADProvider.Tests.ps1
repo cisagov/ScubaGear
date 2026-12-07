@@ -170,6 +170,10 @@ InModuleScope -ModuleName ExportAADProvider {
                         return [pscustomobject]@{}
                     })
 
+                    $this.AddMockCommand("Get-SignInRiskGroupMembers", {
+                        return @()
+                    })
+
                     $this.AddMockCommand("Get-MgBetaPolicyDefaultAppManagementPolicy", {
                         return [pscustomobject]@{
                             ApplicationRestrictions = @{
@@ -272,6 +276,40 @@ InModuleScope -ModuleName ExportAADProvider {
             $Json = Export-AADProvider
             $Json | Should -Match '"default_app_management_policy":'
             $Json | Should -Match '"app_management_policies":'
+        }
+
+        It "exports group_members as an empty object when no group membership is read" {
+            $Json = Export-AADProvider
+            $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+            $ParsedJson.PSObject.Properties.Name | Should -Contain "group_members"
+            @($ParsedJson.group_members.PSObject.Properties).Count | Should -Be 0
+        }
+
+        It "exports the members of the groups that were read and omits the groups that were not" {
+            $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", {
+                return @(
+                    [pscustomobject]@{ Id = "group-one"; Resolved = $true; MemberIds = @("user-one", "user-two") },
+                    [pscustomobject]@{ Id = "group-single"; Resolved = $true; MemberIds = @("user-three") },
+                    [pscustomobject]@{ Id = "group-empty"; Resolved = $true; MemberIds = @() },
+                    [pscustomobject]@{ Id = "group-unread"; Resolved = $false; MemberIds = @() }
+                )
+            })
+
+            try {
+                $Json = Export-AADProvider
+                $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+                $GroupMembers = $ParsedJson.group_members
+
+                @($GroupMembers.'group-one') | Should -Be @("user-one", "user-two")
+                @($GroupMembers.'group-single') | Should -Be @("user-three")
+                @($GroupMembers.'group-empty').Count | Should -Be 0
+                $GroupMembers.PSObject.Properties.Name | Should -Contain "group-empty"
+                $GroupMembers.PSObject.Properties.Name | Should -Not -Contain "group-unread"
+            }
+            finally {
+                $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", { return @() })
+            }
         }
     }
 }
