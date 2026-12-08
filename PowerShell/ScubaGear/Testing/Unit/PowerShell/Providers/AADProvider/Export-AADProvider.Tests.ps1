@@ -170,7 +170,7 @@ InModuleScope -ModuleName ExportAADProvider {
                         return [pscustomobject]@{}
                     })
 
-                    $this.AddMockCommand("Get-SignInRiskGroupMembers", {
+                    $this.AddMockCommand("Get-RiskPolicyGroupMembers", {
                         return @()
                     })
 
@@ -287,7 +287,7 @@ InModuleScope -ModuleName ExportAADProvider {
         }
 
         It "exports the members of the groups that were read and omits the groups that were not" {
-            $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", {
+            $MockCommandTracker.AddMockCommand("Get-RiskPolicyGroupMembers", {
                 return @(
                     [pscustomobject]@{ Id = "group-one"; Resolved = $true; MemberIds = @("user-one", "user-two") },
                     [pscustomobject]@{ Id = "group-single"; Resolved = $true; MemberIds = @("user-three") },
@@ -308,7 +308,7 @@ InModuleScope -ModuleName ExportAADProvider {
                 $GroupMembers.PSObject.Properties.Name | Should -Not -Contain "group-unread"
             }
             finally {
-                $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", { return @() })
+                $MockCommandTracker.AddMockCommand("Get-RiskPolicyGroupMembers", { return @() })
             }
         }
     }
