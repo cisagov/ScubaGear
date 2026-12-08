@@ -101,10 +101,10 @@ ReportDetailsWithP2Coverage(Details) := Result if {
     P2LicenseCoverageNote != ""
     Suffix := $". {CAPLINK}"
     endswith(Details, Suffix)
-    Result := concat(". ", [trim_suffix(Details, Suffix), P2LicenseCoverageNote, CAPLINK])
+    Result := $"{trim_suffix(Details, Suffix)}. {P2LicenseCoverageNote}. {CAPLINK}"
 } else := Result if {
     P2LicenseCoverageNote != ""
-    Result := concat(". ", [Details, P2LicenseCoverageNote])
+    Result := $"{Details}. {P2LicenseCoverageNote}"
 } else := Details
 
 #################################################################################
