@@ -801,9 +801,9 @@ function Install-ScubaModule {
 
     .DESCRIPTION
         Shared internal helper used by Install-ScubaDependencies and Reset-ScubaGearDependencies
-        to install (or update to) an acceptable version of a dependency module from the
-        PowerShell Gallery. Centralizing this call keeps the install/update behavior consistent
-        across both cmdlets.
+        to install (or update to) an acceptable version of a dependency module. PSGallery is
+        used when it has a match. Otherwise the module is installed from the registered
+        repository that has the highest acceptable version.
 
     .PARAMETER ModuleName
         The name of the module to install.
@@ -837,10 +837,15 @@ function Install-ScubaModule {
         [string]$Scope = 'CurrentUser'
     )
 
+    $Source = Find-ScubaAcceptableModule -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion
+    if (-not $Source -or [string]::IsNullOrWhiteSpace([string]$Source.Repository)) {
+        throw "Could not find ${ModuleName} ${MinimumVersion} through ${MaximumVersion} in any registered PowerShell repository."
+    }
+
     Install-Module -Name $ModuleName `
         -MinimumVersion $MinimumVersion `
         -MaximumVersion $MaximumVersion `
-        -Repository PSGallery `
+        -Repository $Source.Repository `
         -Scope $Scope `
         -Force `
         -AllowClobber
@@ -915,17 +920,17 @@ function Remove-ScubaModuleVersion {
     return $outcome
 }
 
-function Get-ScubaLatestAcceptableModuleVersion {
+function Find-ScubaAcceptableModule {
     <#
     .SYNOPSIS
-        Returns the newest acceptable published version of a ScubaGear dependency.
+        Finds the module version ScubaGear should install from a registered repository.
 
     .DESCRIPTION
-        Find-Module returns one object per registered repository when -Repository is omitted.
-        Casting that array's Version property to [version] fails. This helper asks PSGallery
-        first, because Install-ScubaModule installs from PSGallery, and falls back to every
-        registered repository when PSGallery has no match. Multiple results are reduced to
-        the single highest version.
+        PSGallery is preferred when it is registered and has an acceptable version.
+        When PSGallery is missing or has no match, every registered repository is
+        searched and the highest acceptable version is returned. Find-Module returns
+        one object per repository when -Repository is omitted, so callers must not
+        cast that array's Version property directly.
     #>
     [CmdletBinding()]
     param(
@@ -956,13 +961,43 @@ function Get-ScubaLatestAcceptableModuleVersion {
     }
 
     if ($Found.Count -eq 0) {
-        $Found = @(Find-Module @FindParams | Where-Object { $null -ne $_ })
+        try {
+            $Found = @(Find-Module @FindParams | Where-Object { $null -ne $_ })
+        }
+        catch {
+            Write-Debug "Registered repositories did not return ${ModuleName}: $($_.Exception.Message)"
+        }
     }
 
-    $Latest = $Found |
+    return $Found |
         Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.Version) } |
         Sort-Object -Property @{ Expression = { [version]$_.Version } } -Descending |
         Select-Object -First 1
+}
+
+function Get-ScubaLatestAcceptableModuleVersion {
+    <#
+    .SYNOPSIS
+        Returns the newest acceptable published version of a ScubaGear dependency.
+
+    .DESCRIPTION
+        Uses Find-ScubaAcceptableModule so a missing PSGallery does not hide a
+        match in another registered repository.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ModuleName,
+
+        [Parameter(Mandatory = $true)]
+        [version]$MinimumVersion,
+
+        [Parameter(Mandatory = $true)]
+        [version]$MaximumVersion
+    )
+
+    $Latest = Find-ScubaAcceptableModule -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion
 
     if (-not $Latest) {
         throw "Could not determine the latest acceptable version for ${ModuleName}."
@@ -999,14 +1034,15 @@ function Set-ScubaPSRepository {
 function Set-ScubaPSGalleryTrust {
     <#
     .SYNOPSIS
-        Trusts the PSGallery repository unless the caller opted out.
+        Trusts PSGallery when it is registered, unless the caller opted out.
 
     .DESCRIPTION
-        Install-ScubaDependencies needs a trusted PSGallery to install modules
-        without prompts. Callers can pass -DoNotAutoTrustRepository to skip the
-        policy change and only report the current trust state. Trust is decided
-        from InstallationPolicy (not the Trusted boolean) so Untrusted galleries
-        are actually updated.
+        Install-ScubaDependencies trusts PSGallery so a public install does not
+        prompt. A machine that uses another repository may not have PSGallery
+        registered. Get-PSRepository -Name PSGallery throws in that case, which
+        used to stop Install-ScubaDependencies even when the dependency was
+        already installed or available from the other repository. A missing
+        PSGallery is reported and the install continues.
     #>
     [CmdletBinding()]
     param(
@@ -1015,14 +1051,27 @@ function Set-ScubaPSGalleryTrust {
         $DoNotAutoTrustRepository
     )
 
-    if ($DoNotAutoTrustRepository) {
-        $RepositoryDetails = Get-PSRepository -Name "PSGallery"
-        Write-Output "PSGallery is $($RepositoryDetails.Trusted)."
+    $Gallery = $null
+    try {
+        $Gallery = @(Get-PSRepository -ErrorAction Stop) |
+            Where-Object { $_.Name -eq 'PSGallery' } |
+            Select-Object -First 1
+    }
+    catch {
+        Write-Debug "Could not read PowerShell repositories: $($_.Exception.Message)"
+    }
+
+    if (-not $Gallery) {
+        Write-Output "PSGallery is not registered. ScubaGear will use the other registered PowerShell repositories."
         return
     }
 
-    $Policy = Get-PSRepository -Name "PSGallery"
-    if ($Policy.InstallationPolicy -ne "Trusted") {
+    if ($DoNotAutoTrustRepository) {
+        Write-Output "PSGallery is $($Gallery.Trusted)."
+        return
+    }
+
+    if ($Gallery.InstallationPolicy -ne "Trusted") {
         Set-ScubaPSRepository -Name "PSGallery" -InstallationPolicy Trusted
         Write-Output "PSGallery is trusted."
     }

@@ -476,6 +476,48 @@ InModuleScope 'Support' {
 
                 Should -Invoke Set-ScubaPSRepository -Times 0
             }
+
+            It "Should continue when PSGallery is not registered" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{
+                        Name               = 'InternalRepo'
+                        InstallationPolicy = 'Trusted'
+                        Trusted            = $true
+                    }
+                }
+
+                { Set-ScubaPSGalleryTrust } | Should -Not -Throw
+                Should -Invoke Set-ScubaPSRepository -Times 0
+            }
+        }
+
+        Context "Install-ScubaModule" {
+            It "Should install from a registered repository when PSGallery is not available" {
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'Unable to find repository PSGallery.' }
+                Mock Find-Module -ParameterFilter { -not $Repository } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'InternalRepo' }
+                }
+                Mock Install-Module { }
+
+                Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                Should -Invoke Install-Module -Times 1 -ParameterFilter {
+                    $Name -eq 'powershell-yaml' -and $Repository -eq 'InternalRepo'
+                }
+            }
+
+            It "Should still install from PSGallery when that repository has a match" {
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+                }
+                Mock Install-Module { }
+
+                Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                Should -Invoke Install-Module -Times 1 -ParameterFilter {
+                    $Name -eq 'powershell-yaml' -and $Repository -eq 'PSGallery'
+                }
+            }
         }
 
         Context "Install-ScubaDependencies alias" {
