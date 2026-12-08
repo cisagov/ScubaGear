@@ -3,6 +3,58 @@ $ServicePrincipalModule = "$($ModulesPath)/Support/ServicePrincipal.psm1"
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath $ServicePrincipalModule)
 
 InModuleScope ServicePrincipal {
+    Describe "Get-PowerBIAppRegistrationContext" {
+        BeforeEach {
+            Mock -CommandName Invoke-GraphDirectly -MockWith {
+                return [PSCustomObject]@{ Value = [PSCustomObject]@{ Id = 'service-principal-id' } }
+            }
+            Mock -CommandName Get-PowerBIAdminToken -MockWith {
+                return [PSCustomObject]@{ BaseUrl = 'https://example.test'; AccessToken = 'token' }
+            }
+            Mock -CommandName Get-PowerBITenantSettingsRest -MockWith {
+                return [PSCustomObject]@{
+                    tenantSettings = @([PSCustomObject]@{
+                        settingName = 'AllowServicePrincipalsUseReadAdminAPIs'
+                        enabledSecurityGroups = @([PSCustomObject]@{ graphId = 'group-id'; name = 'Test group' })
+                    })
+                }
+            }
+        }
+
+        It "rejects <Scenario> before making requests" -ForEach @(
+            @{ Scenario = 'an invalid AppID'; AppID = 'not-a-guid'; TenantId = 'tenant-id'; Environment = 'commercial'; Expected = '*AppID must be a valid GUID format*' }
+            @{ Scenario = 'an empty tenant ID'; AppID = '11111111-1111-1111-1111-111111111111'; TenantId = ''; Environment = 'commercial'; Expected = '*TenantId*' }
+            @{ Scenario = 'a null tenant ID'; AppID = '11111111-1111-1111-1111-111111111111'; TenantId = $null; Environment = 'commercial'; Expected = '*TenantId*' }
+            @{ Scenario = 'an unsupported environment'; AppID = '11111111-1111-1111-1111-111111111111'; TenantId = 'tenant-id'; Environment = 'unsupported'; Expected = '*M365Environment*' }
+        ) {
+            {
+                Get-PowerBIAppRegistrationContext -AppID $AppID -TenantId $TenantId -M365Environment $Environment
+            } | Should -Throw $Expected
+
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0
+            Should -Invoke -CommandName Get-PowerBIAdminToken -Times 0
+            Should -Invoke -CommandName Get-PowerBITenantSettingsRest -Times 0
+        }
+
+        It "retrieves context for valid inputs" {
+            $context = Get-PowerBIAppRegistrationContext -AppID '11111111-1111-1111-1111-111111111111' `
+                -TenantId 'tenant-id' -M365Environment commercial
+
+            $context.ServicePrincipalID | Should -Be 'service-principal-id'
+            $context.Groups[0].graphId | Should -Be 'group-id'
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly
+            Should -Invoke -CommandName Get-PowerBIAdminToken -Times 1 -Exactly
+            Should -Invoke -CommandName Get-PowerBITenantSettingsRest -Times 1 -Exactly
+        }
+    }
+
+    Describe "Power BI setup command parameters" {
+        It "does not expose a Force parameter on the public setup commands" {
+            (Get-Command Set-ScubaGearAppPermission).Parameters.Keys | Should -Not -Contain 'Force'
+            (Get-Command New-ScubaGearServicePrincipal).Parameters.Keys | Should -Not -Contain 'Force'
+        }
+    }
+
     Describe "Get-ServicePrincipalMemberGroupIds" {
         It "batches membership checks into requests of at most 20 group IDs" {
             Mock -CommandName Invoke-GraphDirectly -MockWith {
@@ -52,7 +104,7 @@ InModuleScope ServicePrincipal {
         }
     }
 
-    Describe "Set-PowerBIAppRegistration catalog endpoints" {
+    Describe "Add-PowerBIAppRegistration catalog endpoints" {
         BeforeAll {
             $script:PowerBITestAppId = '11111111-1111-1111-1111-111111111111'
             $script:PowerBITestSpId = '22222222-2222-2222-2222-222222222222'
@@ -93,6 +145,7 @@ InModuleScope ServicePrincipal {
                     })
                 }
             }
+            Mock -CommandName Read-Host -MockWith { '1' }
         }
 
         It "uses the catalog path with both IDs and the reference suffix when removing membership" {
@@ -111,8 +164,8 @@ InModuleScope ServicePrincipal {
                 if ($Method -ne 'DELETE') { throw 'Unexpected Graph request.' }
             }
 
-            Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
-                -TenantId 'tenant-id' -M365Environment commercial -Remove -Confirm:$false
+            Remove-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
+                -TenantId 'tenant-id' -M365Environment commercial -Confirm:$false
 
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'DELETE' -and
@@ -143,8 +196,8 @@ InModuleScope ServicePrincipal {
                 if ($Method -ne 'DELETE') { throw 'Unexpected Graph request.' }
             }
 
-            Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
-                -TenantId 'tenant-id' -M365Environment commercial -Remove -Confirm:$false `
+            Remove-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
+                -TenantId 'tenant-id' -M365Environment commercial -Confirm:$false `
                 -WarningVariable RemovalWarnings -WarningAction SilentlyContinue
 
             ($RemovalWarnings -join "`n") | Should -Match "Deleted group.*$($script:PowerBITestMissingGroupId).*Skipping"
@@ -176,48 +229,141 @@ InModuleScope ServicePrincipal {
             }
 
             {
-                Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
-                    -TenantId 'tenant-id' -M365Environment commercial -Remove -Confirm:$false
+                Remove-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
+                    -TenantId 'tenant-id' -M365Environment commercial -Confirm:$false
             } | Should -Throw '*Unable to inspect Power BI allowed group*'
 
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'DELETE' }
         }
 
         It "does not make changes when allowed-group membership cannot be checked" {
-            Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { throw 'Network unreachable' }
-            Mock -CommandName Invoke-GraphDirectly -MockWith {}
+            Mock -CommandName Invoke-GraphDirectly -MockWith { throw 'Network unreachable' }
 
             {
-                Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
-                    -TenantId 'tenant-id' -M365Environment commercial -Force -Confirm:$false
-            } | Should -Throw '*Unable to verify Power BI allowed-group membership*'
+                Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
+                    -TenantId 'tenant-id' -M365Environment commercial -Confirm:$false
+            } | Should -Throw '*Unable to inspect members of Power BI allowed group*'
 
-            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly
         }
 
         It "displays interactive group choices on the information stream, not the success stream" {
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { @() }
             Mock -CommandName Invoke-GraphDirectly -MockWith {
                 [PSCustomObject]@{ Value = @() }
-            } -ParameterFilter { $Commandlet -eq 'Get-MgBetaGroupMember' }
+            }
             Mock -CommandName Read-Host -MockWith { '1' }
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -WhatIf -InformationVariable MenuInformation
 
             $MenuText = @($MenuInformation | ForEach-Object { $_.MessageData }) -join "`n"
-            $MenuText | Should -Match "Power BI tenant setting 'Service principals can access read-only admin APIs'"
+            $MenuText | Should -Match 'Use the default group name: ScubaGear PowerBI Service Principals'
+            $MenuText | Should -Match 'Enter a custom group name'
             $MenuText | Should -Match 'Test group \(ID: 33333333-3333-3333-3333-333333333333\)'
-            $MenuText | Should -Match 'Create a new dedicated security group'
-            ($Output -join "`n") | Should -Not -Match "currently enabled for the following security group|  \[1\] Test group \(ID:"
-            ($Output -join "`n") | Should -Not -Match "Create a new dedicated security group and append it"
+            ($Output -join "`n") | Should -Not -Match 'Use the default group name|Enter a custom group name'
             Should -Invoke -CommandName Read-Host -Times 1 -Exactly
         }
 
+        It "prompts for a custom group name when no allowed groups are configured" {
+            $script:PowerBITestGroups = @()
+            $script:PowerBISelectionReadCount = 0
+            Mock -CommandName Invoke-GraphDirectly -MockWith {
+                param($Commandlet, $Uri, $Method, $Body)
+                if ($Commandlet -eq 'Get-MgBetaGroup') {
+                    return [PSCustomObject]@{ Value = @([PSCustomObject]@{
+                        Id = $script:PowerBITestGroupId
+                        DisplayName = 'Custom Admin Readers'
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                    }) }
+                }
+                if ($Commandlet -eq 'Get-MgBetaGroupMember') {
+                    return [PSCustomObject]@{ Value = @() }
+                }
+                if ($Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestGroupId)/members/`$ref") {
+                    return
+                }
+                throw 'Unexpected Graph request.'
+            }
+            Mock -CommandName Read-Host -MockWith {
+                $script:PowerBISelectionReadCount++
+                if ($script:PowerBISelectionReadCount -eq 1) { return '2' }
+                return 'Custom Admin Readers'
+            }
+            Mock -CommandName Invoke-ScubaRestMethod -MockWith {
+                $script:PowerBIUpdatedSetting = $Body | ConvertFrom-Json
+            }
+
+            Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
+                -M365Environment commercial -Confirm:$false -InformationVariable MenuInformation
+
+            $MenuText = @($MenuInformation | ForEach-Object { $_.MessageData }) -join "`n"
+            $MenuText | Should -Match 'Use the default group name'
+            $MenuText | Should -Match 'Enter a custom group name'
+            $MenuText | Should -Not -Match 'Select existing Power BI group'
+            Should -Invoke -CommandName Read-Host -Times 2 -Exactly
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
+                $Commandlet -eq 'Get-MgBetaGroup' -and $queryParams['$filter'] -eq "displayName eq 'Custom Admin Readers'"
+            }
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestGroupId)/members/`$ref"
+            }
+            @($script:PowerBIUpdatedSetting.enabledSecurityGroups).Count | Should -Be 1
+            $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].graphId | Should -Be $script:PowerBITestGroupId
+            $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].name | Should -Be 'Custom Admin Readers'
+        }
+
+        It "creates a valid mail nickname for a maximum-length group name" {
+            $script:PowerBITestGroups = @()
+            $script:PowerBITestLongGroupName = 'A' * 256
+            Mock -CommandName Invoke-GraphDirectly -MockWith {
+                param($Commandlet, $Uri, $Method)
+                if ($Commandlet -eq 'Get-MgBetaGroup' -or $Commandlet -eq 'Get-MgBetaGroupMember') {
+                    return [PSCustomObject]@{ Value = @() }
+                }
+                if ($Method -eq 'POST' -and $Uri -eq 'https://graph.microsoft.com/v1.0/groups') {
+                    return [PSCustomObject]@{ Id = $script:PowerBITestNewGroupId }
+                }
+                if ($Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestNewGroupId)/members/`$ref") {
+                    return
+                }
+                throw 'Unexpected Graph request.'
+            }
+            Mock -CommandName Invoke-ScubaRestMethod -MockWith {
+                $script:PowerBIUpdatedSetting = $Body | ConvertFrom-Json
+            }
+
+            Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
+                -M365Environment commercial -GroupName $script:PowerBITestLongGroupName `
+                -Confirm:$false
+
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'POST' -and $Uri -eq 'https://graph.microsoft.com/v1.0/groups' -and
+                $Body.mailNickname.Length -eq 64 -and $Body.mailNickname -match '^[a-zA-Z0-9]+$'
+            }
+            $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].name | Should -Be $script:PowerBITestLongGroupName
+        }
+
+        It "rejects a group name longer than the Entra display-name limit" {
+            $script:PowerBITestGroups = @()
+            Mock -CommandName Invoke-GraphDirectly -MockWith {}
+
+            {
+                Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
+                    -M365Environment commercial -GroupName ('A' * 257) -WhatIf
+            } | Should -Throw '*group name must contain 1 to 256 characters*'
+
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0
+        }
+
         It "omits a missing dedicated group when selecting <Selection>" -ForEach @(
-            @{ Selection = 'an existing group'; Choice = '1'; MissingFirst = $true; ExpectedAction = "existing allowed group 'Test group'" }
-            @{ Selection = 'the default replacement'; Choice = ''; MissingFirst = $false; ExpectedAction = "Create/use group 'ScubaGear PowerBI Service Principals'" }
+            @{ Selection = 'an existing group'; Choice = '3'; MissingFirst = $true; ExpectedAction = "existing allowed group 'Test group'" }
+            @{ Selection = 'the default replacement'; Choice = '1'; MissingFirst = $false; ExpectedAction = "Create/use group 'ScubaGear PowerBI Service Principals'" }
         ) {
             $missingGroup = [PSCustomObject]@{
                 graphId = $script:PowerBITestMissingGroupId
@@ -231,6 +377,14 @@ InModuleScope ServicePrincipal {
             $script:PowerBITestSelection = $Choice
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { @() }
             Mock -CommandName Invoke-GraphDirectly -MockWith {
+                if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId) {
+                    return [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @()
+                    }
+                }
                 if ($ID -eq $script:PowerBITestMissingGroupId) {
                     throw (New-PowerBITestHttpError -StatusCode 404)
                 }
@@ -238,7 +392,7 @@ InModuleScope ServicePrincipal {
             }
             Mock -CommandName Read-Host -MockWith { $script:PowerBITestSelection }
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -WhatIf -WarningVariable GroupWarnings `
                 -WarningAction SilentlyContinue -InformationVariable MenuInformation
@@ -248,11 +402,11 @@ InModuleScope ServicePrincipal {
             $GroupWarnings | Should -Match 'was not found'
             $MenuText | Should -Match 'Test group \(ID: 33333333-3333-3333-3333-333333333333\)'
             $MenuText | Should -Not -Match $script:PowerBITestMissingGroupId
-            $MenuText | Should -Match '\[2\] Create a new dedicated security group'
+            $MenuText | Should -Match '\[2\] Enter a custom group name'
             ($Output -join "`n") | Should -Match $ExpectedAction
             ($Output -join "`n") | Should -Match 'remove stale Power BI allowed-group reference'
             Should -Invoke -CommandName Read-Host -Times 1 -Exactly -ParameterFilter {
-                $Prompt -eq 'Select an option [1-2] (Default: 2)'
+                $Prompt -eq 'Select an option [1-3], or C to cancel'
             }
             Should -Invoke -CommandName Read-Host -Times 0 -ParameterFilter { $Prompt -like 'Remove stale*' }
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'POST' }
@@ -265,7 +419,15 @@ InModuleScope ServicePrincipal {
             )
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { @() }
             Mock -CommandName Invoke-GraphDirectly -MockWith {
-                param($Commandlet, $Uri, $Method)
+                param($Commandlet, $ID, $Uri, $Method)
+                if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestNewGroupId) {
+                    return [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @()
+                    }
+                }
                 if ($Commandlet -eq 'Get-MgBetaGroupMember') {
                     return [PSCustomObject]@{ Value = @() }
                 }
@@ -274,18 +436,23 @@ InModuleScope ServicePrincipal {
                 }
                 throw 'Unexpected Graph request.'
             }
-            Mock -CommandName Read-Host -MockWith { '2' }
+            $script:PowerBISelectionReadCount = 0
+            Mock -CommandName Read-Host -MockWith {
+                $script:PowerBISelectionReadCount++
+                if ($script:PowerBISelectionReadCount -eq 1) { return '4' }
+                return $script:PowerBITestNewGroupId
+            }
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -Confirm:$false -InformationVariable MenuInformation
 
             $MenuText = @($MenuInformation | ForEach-Object { $_.MessageData }) -join "`n"
             $MenuText | Should -Match $script:PowerBITestGroupId
             $MenuText | Should -Match $script:PowerBITestNewGroupId
-            $MenuText | Should -Match 'select using the displayed object IDs'
-            ($Output -join "`n") | Should -Match "Successfully added service principal.*group 'ScubaGear PowerBI Service Principals'"
-            Should -Invoke -CommandName Read-Host -Times 1 -Exactly -ParameterFilter { $Prompt -match 'required; C to cancel' }
+            $MenuText | Should -Match 'sharing a name require selection by displayed object ID'
+            $Output | Should -BeTrue
+            Should -Invoke -CommandName Read-Host -Times 2 -Exactly -ParameterFilter { $Prompt -match 'object ID' -or $Prompt -match 'Select an option' }
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'POST' -and
                 $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestNewGroupId)/members/`$ref"
@@ -299,8 +466,8 @@ InModuleScope ServicePrincipal {
                 param($Commandlet, $ID, $Uri, $Method)
                 if ($Commandlet -eq 'Get-MgBetaGroup') {
                     return [PSCustomObject]@{ Value = @(
-                        [PSCustomObject]@{ Id = $script:PowerBITestGroupId; DisplayName = 'ScubaGear PowerBI Service Principals' }
-                        [PSCustomObject]@{ Id = $script:PowerBITestNewGroupId; DisplayName = 'ScubaGear PowerBI Service Principals' }
+                        [PSCustomObject]@{ Id = $script:PowerBITestGroupId; DisplayName = 'ScubaGear PowerBI Service Principals'; SecurityEnabled = $true; MailEnabled = $false }
+                        [PSCustomObject]@{ Id = $script:PowerBITestNewGroupId; DisplayName = 'ScubaGear PowerBI Service Principals'; SecurityEnabled = $true; MailEnabled = $false }
                     ) }
                 }
                 if ($Commandlet -eq 'Get-MgBetaGroupMember' -and $ID -eq $script:PowerBITestNewGroupId) {
@@ -311,20 +478,25 @@ InModuleScope ServicePrincipal {
                 }
                 throw 'Unexpected Graph request.'
             }
-            Mock -CommandName Read-Host -MockWith { '2' }
+            $script:PowerBISelectionReadCount = 0
+            Mock -CommandName Read-Host -MockWith {
+                $script:PowerBISelectionReadCount++
+                if ($script:PowerBISelectionReadCount -eq 1) { return '1' }
+                return $script:PowerBITestNewGroupId
+            }
             Mock -CommandName Invoke-ScubaRestMethod -MockWith {
                 $script:PowerBIUpdatedSetting = $Body | ConvertFrom-Json
             }
 
-            Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -Confirm:$false -InformationVariable GroupInformation
 
             $GroupText = @($GroupInformation | ForEach-Object { $_.MessageData }) -join "`n"
             $GroupText | Should -Match $script:PowerBITestGroupId
             $GroupText | Should -Match $script:PowerBITestNewGroupId
-            Should -Invoke -CommandName Read-Host -Times 1 -Exactly -ParameterFilter {
-                $Prompt -eq 'Select a group [1-2], or C to cancel'
+            Should -Invoke -CommandName Read-Host -Times 2 -Exactly -ParameterFilter {
+                $Prompt -match 'Select an option' -or $Prompt -match 'object ID'
             }
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
                 $Method -eq 'POST' -and
@@ -337,31 +509,73 @@ InModuleScope ServicePrincipal {
             $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].graphId | Should -Be $script:PowerBITestNewGroupId
         }
 
-        It "fails without changes when Force encounters duplicate Entra groups" {
+        It "creates a new group instead of reusing mail-enabled, Unified, or dynamic groups" {
             $script:PowerBITestGroups = @()
+            $script:PowerBIUpdatedSetting = $null
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { @() }
             Mock -CommandName Invoke-GraphDirectly -MockWith {
-                param($Commandlet)
+                param($Commandlet, $Uri, $Method)
                 if ($Commandlet -eq 'Get-MgBetaGroup') {
                     return [PSCustomObject]@{ Value = @(
-                        [PSCustomObject]@{ Id = $script:PowerBITestGroupId; DisplayName = 'ScubaGear PowerBI Service Principals' }
-                        [PSCustomObject]@{ Id = $script:PowerBITestNewGroupId; DisplayName = 'ScubaGear PowerBI Service Principals' }
+                        [PSCustomObject]@{ Id = 'mail-enabled'; DisplayName = 'ScubaGear PowerBI Service Principals'; SecurityEnabled = $true; MailEnabled = $true; GroupTypes = @() }
+                        [PSCustomObject]@{ Id = 'unified'; DisplayName = 'ScubaGear PowerBI Service Principals'; SecurityEnabled = $true; MailEnabled = $false; GroupTypes = @('Unified') }
+                        [PSCustomObject]@{ Id = 'dynamic'; DisplayName = 'ScubaGear PowerBI Service Principals'; SecurityEnabled = $true; MailEnabled = $false; GroupTypes = @('DynamicMembership') }
                     ) }
+                }
+                if ($Commandlet -eq 'Get-MgBetaGroupMember') {
+                    return [PSCustomObject]@{ Value = @() }
+                }
+                if ($Method -eq 'POST' -and $Uri -eq 'https://graph.microsoft.com/v1.0/groups') {
+                    return [PSCustomObject]@{ Id = $script:PowerBITestNewGroupId }
+                }
+                if ($Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestNewGroupId)/members/`$ref") {
+                    return
                 }
                 throw 'Unexpected Graph request.'
             }
-            Mock -CommandName Read-Host -MockWith { throw 'Force must not prompt.' }
-            Mock -CommandName Invoke-ScubaRestMethod -MockWith {}
+            Mock -CommandName Invoke-ScubaRestMethod -MockWith {
+                $script:PowerBIUpdatedSetting = $Body | ConvertFrom-Json
+            }
+            Mock -CommandName Read-Host -MockWith { '1' }
+
+            $result = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
+                -M365Environment commercial -Confirm:$false
+
+            $result | Should -BeTrue
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
+                $Method -eq 'POST' -and $Uri -eq 'https://graph.microsoft.com/v1.0/groups'
+            }
+            $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].graphId | Should -Be $script:PowerBITestNewGroupId
+        }
+
+        It "rejects an unsupported group selected from the Power BI setting" {
+            $script:PowerBITestGroups = @([PSCustomObject]@{
+                graphId = $script:PowerBITestGroupId
+                name = 'Existing Power BI group'
+            })
+            Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { @() }
+            Mock -CommandName Invoke-GraphDirectly -MockWith {
+                param($Commandlet, $ID)
+                if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId) {
+                    return [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @('Unified')
+                    }
+                }
+                return [PSCustomObject]@{ Value = @() }
+            }
+            Mock -CommandName Read-Host -MockWith { '3' }
 
             {
-                Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                     -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                    -M365Environment commercial -Force -Confirm:$false
-            } | Should -Throw '*Multiple Entra groups are named*'
+                    -M365Environment commercial -Confirm:$false
+            } | Should -Throw '*not a static Entra security group*'
 
-            Should -Invoke -CommandName Read-Host -Times 0
             Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'POST' }
-            Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
         }
 
         It "confirms stale-reference cleanup and creates a replacement with <Scenario>" -ForEach @(
@@ -392,6 +606,14 @@ InModuleScope ServicePrincipal {
                     return [PSCustomObject]@{ Value = @() }
                 }
                 if ($Commandlet -eq 'Get-MgBetaGroup') {
+                    if ($ID -eq $script:PowerBITestGroupId) {
+                        return [PSCustomObject]@{
+                            Id = $ID
+                            SecurityEnabled = $true
+                            MailEnabled = $false
+                            GroupTypes = @()
+                        }
+                    }
                     return [PSCustomObject]@{ Value = @() }
                 }
                 if ($Method -eq 'POST' -and $Uri -eq 'https://graph.microsoft.com/v1.0/groups') {
@@ -407,10 +629,10 @@ InModuleScope ServicePrincipal {
             }
             Mock -CommandName Read-Host -MockWith {
                 if ($Prompt -like 'Remove stale*') { return 'y' }
-                return ''
+                return '1'
             }
 
-            $null = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $null = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -Confirm:$false -WarningAction SilentlyContinue
 
@@ -449,6 +671,17 @@ InModuleScope ServicePrincipal {
                     }
                     return [PSCustomObject]@{ Value = @() }
                 }
+                if ($Commandlet -eq 'Get-MgBetaGroup') {
+                    if ($ID -eq $script:PowerBITestGroupId) {
+                        return [PSCustomObject]@{
+                            Id = $ID
+                            SecurityEnabled = $true
+                            MailEnabled = $false
+                            GroupTypes = @()
+                        }
+                    }
+                    return [PSCustomObject]@{ Value = @() }
+                }
                 if ($Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestGroupId)/members/`$ref") {
                     return
                 }
@@ -460,10 +693,10 @@ InModuleScope ServicePrincipal {
             }
             Mock -CommandName Read-Host -MockWith {
                 if ($Prompt -like 'Remove stale*') { return 'yes' }
-                return ''
+                return '3'
             }
 
-            $null = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $null = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -Confirm:$false -WarningAction SilentlyContinue
 
@@ -471,7 +704,9 @@ InModuleScope ServicePrincipal {
                 $Method -eq 'POST' -and
                 $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestGroupId)/members/`$ref"
             }
-            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Commandlet -eq 'Get-MgBetaGroup' }
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter {
+                $Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId
+            }
             Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 1 -Exactly
             @($script:PowerBIUpdatedSetting.enabledSecurityGroups).Count | Should -Be 1
             $script:PowerBIUpdatedSetting.enabledSecurityGroups[0].graphId | Should -Be $script:PowerBITestGroupId
@@ -494,6 +729,17 @@ InModuleScope ServicePrincipal {
                         }
                         return [PSCustomObject]@{ Value = @() }
                     }
+                    if ($Commandlet -eq 'Get-MgBetaGroup') {
+                        if ($ID -eq $script:PowerBITestGroupId) {
+                            return [PSCustomObject]@{
+                                Id = $ID
+                                SecurityEnabled = $true
+                                MailEnabled = $false
+                                GroupTypes = @()
+                            }
+                        }
+                        return [PSCustomObject]@{ Value = @() }
+                    }
                     if ($Method -eq 'POST' -and $Uri -eq "https://graph.microsoft.com/v1.0/groups/$($script:PowerBITestGroupId)/members/`$ref") {
                         return
                     }
@@ -512,7 +758,7 @@ InModuleScope ServicePrincipal {
                 Mock -CommandName Read-Host -MockWith { $script:PowerBITestCleanupResponse }
 
                 {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                         -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                         -M365Environment commercial -Confirm:$false -WarningAction SilentlyContinue
                 } | Should -Throw '*cleanup was not confirmed*'
@@ -522,30 +768,17 @@ InModuleScope ServicePrincipal {
                 Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
             }
 
-            It "does not let Force approve stale-reference removal" {
-                Mock -CommandName Read-Host -MockWith { throw 'Unexpected prompt.' }
+            It "previews cleanup without confirmation or writes under WhatIf" {
+                Mock -CommandName Read-Host -MockWith { '1' }
 
-                {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
-                        -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                        -M365Environment commercial -Force -Confirm:$false -WarningAction SilentlyContinue
-                } | Should -Throw '*requires interactive confirmation*'
-
-                Should -Invoke -CommandName Read-Host -Times 0
-                Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'POST' }
-                Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
-            }
-
-            It "previews cleanup without confirmation or writes under Force and WhatIf" {
-                Mock -CommandName Read-Host -MockWith { throw 'Unexpected prompt.' }
-
-                $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                     -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                    -M365Environment commercial -Force -WhatIf -WarningAction SilentlyContinue
+                    -M365Environment commercial -WhatIf -WarningAction SilentlyContinue
 
                 ($Output -join "`n") | Should -Match 'remove stale Power BI allowed-group reference'
                 ($Output -join "`n") | Should -Match $script:PowerBITestMissingGroupId
-                Should -Invoke -CommandName Read-Host -Times 0
+                Should -Invoke -CommandName Read-Host -Times 1 -Exactly -ParameterFilter { $Prompt -like 'Select an option*' }
+                Should -Invoke -CommandName Read-Host -Times 0 -ParameterFilter { $Prompt -like 'Remove stale*' }
                 Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'POST' }
                 Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
             }
@@ -558,10 +791,10 @@ InModuleScope ServicePrincipal {
                         if ($script:PowerBITestCleanupPromptCount -eq 1) { return 'invalid' }
                         return 'Y'
                     }
-                    return '1'
+                    return '3'
                 }
 
-                $null = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                $null = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                     -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                     -M365Environment commercial -Confirm:$false -WarningVariable CleanupWarnings -WarningAction SilentlyContinue
 
@@ -577,14 +810,22 @@ InModuleScope ServicePrincipal {
             It "does not skip confirmed cleanup after finding existing direct membership" {
                 $script:PowerBITestGroups = @($script:PowerBITestGroups[1], $script:PowerBITestGroups[0])
                 Mock -CommandName Invoke-GraphDirectly -MockWith {
+                    [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @()
+                    }
+                } -ParameterFilter { $Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId }
+                Mock -CommandName Invoke-GraphDirectly -MockWith {
                     [PSCustomObject]@{ Value = @([PSCustomObject]@{ Id = $script:PowerBITestSpId }) }
                 } -ParameterFilter { $Commandlet -eq 'Get-MgBetaGroupMember' -and $ID -eq $script:PowerBITestGroupId }
                 Mock -CommandName Read-Host -MockWith {
                     if ($Prompt -like 'Remove stale*') { return 'y' }
-                    return '1'
+                    return '3'
                 }
 
-                $null = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                $null = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                     -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                     -M365Environment commercial -Confirm:$false -WarningAction SilentlyContinue
 
@@ -604,14 +845,22 @@ InModuleScope ServicePrincipal {
             )
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { $script:PowerBITestGroupId }
             Mock -CommandName Invoke-GraphDirectly -MockWith {
+                if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId) {
+                    return [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @()
+                    }
+                }
                 if ($ID -eq $script:PowerBITestMissingGroupId) {
                     throw (New-PowerBITestHttpError -StatusCode 404)
                 }
                 return [PSCustomObject]@{ Value = @() }
             }
-            Mock -CommandName Read-Host -MockWith { '' }
+            Mock -CommandName Read-Host -MockWith { '3' }
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -WhatIf -WarningAction SilentlyContinue `
                 -InformationVariable MenuInformation
@@ -619,7 +868,7 @@ InModuleScope ServicePrincipal {
             $MenuText = @($MenuInformation | ForEach-Object { $_.MessageData }) -join "`n"
             $MenuText | Should -Match $script:PowerBITestGroupId
             $MenuText | Should -Not -Match $script:PowerBITestMissingGroupId
-            $MenuText | Should -Not -Match 'Create a new dedicated security group'
+            $MenuText | Should -Match 'Enter a custom group name'
             ($Output -join "`n") | Should -Match "existing allowed group 'ScubaGear PowerBI Service Principals'"
         }
 
@@ -639,8 +888,8 @@ InModuleScope ServicePrincipal {
             Mock -CommandName Read-Host -MockWith {}
 
             {
-                Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
-                    -TenantId 'tenant-id' -M365Environment commercial -Force -Confirm:$false -WarningAction SilentlyContinue
+                Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId -ServicePrincipalID $script:PowerBITestSpId `
+                    -TenantId 'tenant-id' -M365Environment commercial -Confirm:$false -WarningAction SilentlyContinue
             } | Should -Throw "*Unable to inspect members of Power BI allowed group*$Message*"
 
             Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
@@ -652,16 +901,16 @@ InModuleScope ServicePrincipal {
             $script:PowerBITestGroups = @([PSCustomObject]@{ name = 'Group without ID' })
             Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith {}
             Mock -CommandName Invoke-GraphDirectly -MockWith {}
-            Mock -CommandName Read-Host -MockWith {}
+            Mock -CommandName Read-Host -MockWith { '1' }
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -WhatIf -WarningVariable GroupWarnings -WarningAction SilentlyContinue
 
             $GroupWarnings | Should -Match 'has no object ID'
             ($Output -join "`n") | Should -Match "Create/use group 'ScubaGear PowerBI Service Principals'"
-            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0
-            Should -Invoke -CommandName Read-Host -Times 0
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 1 -Exactly -ParameterFilter { $Commandlet -eq 'Get-MgBetaGroup' }
+            Should -Invoke -CommandName Read-Host -Times 1 -Exactly
         }
 
         Context "Power BI tenant-setting update errors" {
@@ -678,6 +927,14 @@ InModuleScope ServicePrincipal {
                 )
                 Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { $script:PowerBITestGroupId }
                 Mock -CommandName Invoke-GraphDirectly -MockWith {
+                    if ($Commandlet -eq 'Get-MgBetaGroup') {
+                        return [PSCustomObject]@{ Value = @([PSCustomObject]@{
+                            Id = $script:PowerBITestGroupId
+                            DisplayName = 'Test group'
+                            SecurityEnabled = $true
+                            MailEnabled = $false
+                        }) }
+                    }
                     if ($Commandlet -ne 'Get-MgBetaGroupMember') { throw 'Unexpected Graph request.' }
                     return [PSCustomObject]@{ Value = @([PSCustomObject]@{ Id = $script:PowerBITestSpId }) }
                 }
@@ -700,9 +957,9 @@ InModuleScope ServicePrincipal {
                 } else { $null }
 
                 {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                         -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                        -M365Environment $Environment -GroupName 'Test group' -Force -Confirm:$false
+                        -M365Environment $Environment -GroupName 'Test group' -Confirm:$false
                 } | Should -Throw '*Simulated HTTP 403*'
 
                 Should -Invoke -CommandName Write-Warning -Times $Expected -Exactly -ParameterFilter {
@@ -754,9 +1011,9 @@ InModuleScope ServicePrincipal {
                         $script:PowerBITestUpdateError.Exception | Add-Member -NotePropertyName Response -NotePropertyValue $Response
 
                         {
-                            Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                            Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                                -M365Environment $Environment -GroupName 'Test group' -Force -Confirm:$false
+                                -M365Environment $Environment -GroupName 'Test group' -Confirm:$false
                         } | Should -Throw '*Simulated HTTP 403*'
 
                         Should -Invoke -CommandName Write-Warning -Times $Expected -Exactly -ParameterFilter {
@@ -791,9 +1048,9 @@ InModuleScope ServicePrincipal {
                 }
 
                 {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                         -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                        -M365Environment gcchigh -GroupName 'Test group' -Force -Confirm:$false
+                        -M365Environment gcchigh -GroupName 'Test group' -Confirm:$false
                 } | Should -Throw '*Simulated HTTP 403*'
 
                 Should -Invoke -CommandName Write-Warning -Times 1 -Exactly -ParameterFilter {
@@ -809,6 +1066,14 @@ InModuleScope ServicePrincipal {
                     name = 'Deleted group'
                 }
                 Mock -CommandName Invoke-GraphDirectly -MockWith {
+                    if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId) {
+                        return [PSCustomObject]@{
+                            Id = $ID
+                            SecurityEnabled = $true
+                            MailEnabled = $false
+                            GroupTypes = @()
+                        }
+                    }
                     if ($ID -eq $script:PowerBITestMissingGroupId) {
                         throw (New-PowerBITestHttpError -StatusCode 404)
                     }
@@ -816,11 +1081,11 @@ InModuleScope ServicePrincipal {
                 }
                 Mock -CommandName Read-Host -MockWith {
                     if ($Prompt -like 'Remove stale*') { return 'y' }
-                    return '1'
+                    return '3'
                 }
 
                 {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                         -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                         -M365Environment gcchigh -GroupName 'Test group' -Confirm:$false
                 } | Should -Throw '*Simulated HTTP 403*'
@@ -839,9 +1104,9 @@ InModuleScope ServicePrincipal {
                 Mock -CommandName Get-PowerBITenantSettingsRest -MockWith { throw $script:PowerBITestUpdateError }
 
                 {
-                    Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+                    Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                         -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                        -M365Environment gcchigh -GroupName 'Test group' -Force -Confirm:$false
+                        -M365Environment gcchigh -GroupName 'Test group' -Confirm:$false
                 } | Should -Throw '*Simulated HTTP 403*'
 
                 Should -Invoke -CommandName Write-Warning -Times 0 -ParameterFilter { $Message -match 'Power BI admin portal' }
@@ -849,16 +1114,44 @@ InModuleScope ServicePrincipal {
             }
         }
 
-        It "does not inspect groups when access is already configured" {
-            Mock -CommandName Get-ServicePrincipalMemberGroupIds -MockWith { $script:PowerBITestGroupId }
-            Mock -CommandName Invoke-GraphDirectly -MockWith { throw 'Unexpected Graph request.' }
+        It "selects an existing allowed group without changing the setting when already configured" {
+            $script:PowerBITestGroups = @([PSCustomObject]@{
+                graphId = $script:PowerBITestGroupId
+                name = 'ScubaGear PowerBI Service Principals'
+            })
+            Mock -CommandName Invoke-GraphDirectly -MockWith {
+                param($Commandlet, $ID)
+                if ($Commandlet -eq 'Get-MgBetaGroup' -and $ID -eq $script:PowerBITestGroupId) {
+                    return [PSCustomObject]@{
+                        Id = $ID
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                        GroupTypes = @()
+                    }
+                }
+                if ($Commandlet -eq 'Get-MgBetaGroup') {
+                    return [PSCustomObject]@{ Value = @([PSCustomObject]@{
+                        Id = $script:PowerBITestGroupId
+                        DisplayName = 'ScubaGear PowerBI Service Principals'
+                        SecurityEnabled = $true
+                        MailEnabled = $false
+                    }) }
+                }
+                if ($Commandlet -eq 'Get-MgBetaGroupMember') {
+                    return [PSCustomObject]@{ Value = @([PSCustomObject]@{ Id = $script:PowerBITestSpId }) }
+                }
+                throw 'Unexpected Graph request.'
+            }
+            Mock -CommandName Read-Host -MockWith { '3' }
+            Mock -CommandName Invoke-ScubaRestMethod -MockWith {}
 
-            $Output = Set-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
-                -M365Environment commercial -Force -Confirm:$false
+                -M365Environment commercial -Confirm:$false
 
-            $Output | Should -Match 'already an authorized member'
-            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0
+            Should -Invoke -CommandName Read-Host -Times 1 -Exactly -ParameterFilter { $Prompt -like 'Select an option*' }
+            Should -Invoke -CommandName Invoke-GraphDirectly -Times 0 -ParameterFilter { $Method -eq 'POST' }
+            Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 0
         }
     }
 

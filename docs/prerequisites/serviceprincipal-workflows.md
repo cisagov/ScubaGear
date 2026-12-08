@@ -124,8 +124,12 @@ Get-ScubaGearAppPermission `
 
 > [!NOTE]
 > With `powerbi` selected, setup and remediation configure **read-only admin
-> API access** using an existing allowed group or by creating/reusing
-> `ScubaGear PowerBI Service Principals`. Other allowed groups are preserved.
+> API access** by prompting for the default group name, a custom name, or an
+> existing allowed group (shown with its object ID). The default is
+> `ScubaGear PowerBI Service Principals`. For a name, ScubaGear reuses a
+> matching Entra security group or creates one, then adds it to the Power BI
+> setting if needed. Other allowed groups are preserved. In noninteractive
+> runs, ScubaGear uses the default group name.
 >
 > - **Duplicate names:** Choose the intended group using its object ID.
 > - **Deleted groups:** Setup asks before removing stale Power BI references;

@@ -2217,8 +2217,13 @@ function Set-ScubaGearAppPermission {
                         $TenantId = $sp.AppOwnerOrganizationId
                         Write-Verbose "Attempting to configure Power BI read-only admin API access"
 
-                        Set-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID -TenantId $TenantId -M365Environment $M365Environment
-                        Write-Output "Successfully configured Power BI read-only admin API access"
+                        $powerBIConfigured = Add-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID `
+                            -TenantId $TenantId -M365Environment $M365Environment
+                        if ($powerBIConfigured) {
+                            Write-Output "Successfully configured Power BI read-only admin API access"
+                        } else {
+                            Write-Warning "Power BI setup was not completed because the operation was declined"
+                        }
                     } else {
                         Write-Warning "Could not retrieve tenant ID for Power BI configuration"
                     }
@@ -2241,7 +2246,7 @@ function Set-ScubaGearAppPermission {
                     throw "Could not retrieve service principal '$ServicePrincipalID' to remove Power BI group membership."
                 }
 
-                Set-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID -TenantId $sp.AppOwnerOrganizationId -M365Environment $M365Environment -Remove -Confirm:$false
+                Remove-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID -TenantId $sp.AppOwnerOrganizationId -M365Environment $M365Environment -Confirm:$false
             } else {
                 Write-Output "WhatIf: Would remove service principal from Power BI allowed security group(s)"
             }
@@ -2698,21 +2703,416 @@ function Test-PowerBIAppRegistration {
     (Get-PowerBIAppRegistrationState @PSBoundParameters).PowerBIRegistered
 }
 
-function Set-PowerBIAppRegistration {
+function Get-PowerBIAppRegistrationContext {
     <#
     .SYNOPSIS
-        Configures Power BI read-only admin API access for a service principal.
+        Gets the service principal and current Power BI tenant setting.
 
     .DESCRIPTION
-        Ensures the service principal is a member of an Entra security group allowed to access
-        read-only Power BI admin APIs and that the 'AllowServicePrincipalsUseReadAdminAPIs' tenant
-        setting is enabled. If security groups are already configured in the tenant setting, the user
-        is prompted interactively whether to add the service principal to an existing group or to
-        create and append a dedicated new group. Existing groups are preserved unless the user
-        confirms removal of stale references to groups that cannot be found in Entra ID. Cleanup
-        and the chosen group are saved in one tenant-setting update. With -Remove, the
-        service principal is removed from each allowed group it directly belongs to; the groups and
-        tenant setting are left unchanged.
+        Resolves the service principal object ID when needed and reads the tenant setting
+        used by Power BI read-only admin APIs.
+
+    .PARAMETER AppID
+        The application (client) ID.
+
+    .PARAMETER ServicePrincipalID
+        The service principal object ID, if already known.
+
+    .PARAMETER TenantId
+        The tenant ID.
+
+    .PARAMETER M365Environment
+        The Microsoft 365 environment.
+
+    .EXAMPLE
+        Get-PowerBIAppRegistrationContext -AppID $AppID -TenantId $TenantId -M365Environment commercial
+
+    .OUTPUTS
+        PSCustomObject containing the service principal ID, Graph token, setting, and allowed groups.
+
+    .FUNCTIONALITY
+        Internal
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateScript({
+            if ([guid]::TryParse($_, [ref][guid]::Empty)) {
+                return $true
+            }
+            throw "AppID must be a valid GUID format: $($_)"
+        })]
+        [string]$AppID,
+
+        [Parameter(Mandatory = $false)]
+        [string]$ServicePrincipalID,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$TenantId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment
+    )
+
+    if ([string]::IsNullOrEmpty($ServicePrincipalID)) {
+        $servicePrincipal = (Invoke-GraphDirectly -Commandlet Get-MgServicePrincipal -M365Environment $M365Environment -queryParams @{
+            '$filter' = "appId eq '$AppID'"
+        }).Value
+        if (-not $servicePrincipal) {
+            throw "Could not find service principal with AppID '$AppID'."
+        }
+        $ServicePrincipalID = $servicePrincipal.Id
+    }
+
+    $token = Get-PowerBIAdminToken -TenantId $TenantId -M365Environment $M365Environment
+    $tenantSettings = (Get-PowerBITenantSettingsRest -BaseUrl $token.BaseUrl -AccessToken $token.AccessToken).tenantSettings
+    if (-not $tenantSettings) {
+        throw 'Power BI returned no tenant settings.'
+    }
+
+    $setting = $tenantSettings | Where-Object { $_.settingName -eq 'AllowServicePrincipalsUseReadAdminAPIs' }
+    $groups = @(
+        if ($setting -and $setting.PSObject.Properties['enabledSecurityGroups'] -and $setting.enabledSecurityGroups) {
+            $setting.enabledSecurityGroups
+        }
+    )
+
+    [pscustomobject]@{
+        ServicePrincipalID = $ServicePrincipalID
+        Token = $token
+        Setting = $setting
+        Groups = $groups
+    }
+}
+
+function Resolve-PowerBIGroupSelection {
+    <#
+    .SYNOPSIS
+        Selects or resolves the Entra security group for Power BI access.
+
+    .DESCRIPTION
+        Offers the default group name, a custom name, and groups already allowed in Power BI.
+        Named groups are reused when unique, created by the caller when absent, and selected
+        by object ID when duplicate names exist.
+
+    .PARAMETER AllowedGroups
+        Existing groups configured in the Power BI tenant setting.
+
+    .PARAMETER DefaultGroupName
+        The default group name.
+
+    .PARAMETER M365Environment
+        The Microsoft 365 environment used for Graph requests.
+
+    .EXAMPLE
+        Resolve-PowerBIGroupSelection -AllowedGroups @() -DefaultGroupName 'ScubaGear PowerBI Service Principals' -M365Environment commercial
+
+    .OUTPUTS
+        PSCustomObject with Id, Name, IsExisting, and IsAllowed properties.
+
+    .FUNCTIONALITY
+        Internal
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]]$AllowedGroups,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$DefaultGroupName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$M365Environment
+    )
+
+    $groupName = $DefaultGroupName
+    $selectedGroup = $null
+    # Build menu choices from groups already allowed in Power BI.
+    $groupChoices = @($AllowedGroups | ForEach-Object {
+        [pscustomobject]@{
+            Id = if ($_.graphId) { [string]$_.graphId } elseif ($_.id) { [string]$_.id } else { $null }
+            Name = if ($_.name) { $_.name } else { 'Unnamed group' }
+        }
+    })
+
+    if ([Environment]::UserInteractive) {
+        Write-Information ('[1] Use the default group name: {0}' -f $DefaultGroupName) -InformationAction Continue
+        Write-Information '[2] Enter a custom group name' -InformationAction Continue
+        for ($i = 0; $i -lt $groupChoices.Count; $i++) {
+            Write-Information ('[{0}] Select existing Power BI group: {1} (ID: {2})' -f ($i + 3), $groupChoices[$i].Name, $groupChoices[$i].Id) -InformationAction Continue
+        }
+
+        # Add the default and custom options to the number of existing groups.
+        $lastChoice = $groupChoices.Count + 2
+        do {
+            $choice = Read-Host "Select an option [1-$lastChoice], or C to cancel"
+            if ($choice -match '^[cC]$') {
+                throw 'Power BI group selection was cancelled.'
+            }
+            $choiceIndex = 0
+            $validChoice = [int]::TryParse($choice, [ref]$choiceIndex) -and $choiceIndex -ge 1 -and $choiceIndex -le $lastChoice
+            if (-not $validChoice) { Write-Warning "Enter a number from 1 to $lastChoice, or C to cancel." }
+        } until ($validChoice)
+
+        if ($choiceIndex -eq 2) {
+            $groupName = (Read-Host 'Enter the custom Entra security group name').Trim()
+        }
+        elseif ($choiceIndex -gt 2) {
+            # Option 3 is the first existing group, which is at position 0 in the list.
+            $selectedGroup = $groupChoices[$choiceIndex - 3]
+            $sameNameGroups = @($groupChoices | Where-Object {
+                $_.Name -eq $selectedGroup.Name
+            })
+            # Group names are not unique, so require an object ID to distinguish duplicates.
+            if ($sameNameGroups.Count -gt 1) {
+                Write-Information 'Groups sharing a name require selection by displayed object ID.' -InformationAction Continue
+                do {
+                    $selectedId = Read-Host "Enter the object ID for '$($selectedGroup.Name)', or C to cancel"
+                    if ($selectedId -match '^[cC]$') { throw 'Power BI group selection was cancelled.' }
+                    $selectedGroup = $sameNameGroups | Where-Object { $_.Id -eq $selectedId.Trim() } | Select-Object -First 1
+                    if (-not $selectedGroup) { Write-Warning 'Enter an object ID shown in the Power BI group list, or C to cancel.' }
+                } until ($selectedGroup)
+            }
+        }
+    }
+
+    # Validate the selected Power BI group before reusing it.
+    if ($selectedGroup) {
+        $selectedId = $selectedGroup.Id
+        $selectedName = $selectedGroup.Name
+        if ([string]::IsNullOrWhiteSpace([string]$selectedId)) {
+            throw 'The selected Power BI group has no object ID.'
+        }
+        $groupResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroup -M365Environment $M365Environment `
+            -ID $selectedId -queryParams @{ '$select' = 'id,securityEnabled,mailEnabled,groupTypes' }
+        $groupInfo = if ($groupResponse.PSObject.Properties['Value']) { $groupResponse.Value } else { $groupResponse }
+        if ($groupInfo.securityEnabled -ne $true -or $groupInfo.mailEnabled -ne $false -or
+            $groupInfo.groupTypes -contains 'Unified' -or $groupInfo.groupTypes -contains 'DynamicMembership') {
+            throw "Selected group '$selectedName' ($selectedId) is not a static Entra security group that supports service-principal membership."
+        }
+        return [pscustomobject]@{ Id = [string]$selectedId; Name = [string]$selectedName; IsExisting = $true; IsAllowed = $true }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($groupName) -or $groupName.Length -gt 256) {
+        throw 'The group name must contain 1 to 256 characters.'
+    }
+
+    # Escape apostrophes before using the name in an OData string literal.
+    $escapedName = $groupName.Replace("'", "''")
+    $matchingGroups = @((Invoke-GraphDirectly -Commandlet Get-MgBetaGroup -M365Environment $M365Environment -queryParams @{
+        '$filter' = "displayName eq '$escapedName'"
+        '$select' = 'id,displayName,securityEnabled,mailEnabled,groupTypes'
+    }).Value | Where-Object {
+        # Only static, non-mail-enabled security groups support service-principal membership through Graph.
+        $_.securityEnabled -eq $true -and $_.mailEnabled -eq $false -and
+        $_.groupTypes -notcontains 'Unified' -and $_.groupTypes -notcontains 'DynamicMembership'
+    })
+
+    if ($matchingGroups.Count -gt 1) {
+        $matchingGroupIds = @($matchingGroups | ForEach-Object { if ($_.Id) { [string]$_.Id } else { [string]$_.id } })
+        if (-not [Environment]::UserInteractive) {
+            throw "Multiple Entra security groups are named '$groupName' (IDs: $($matchingGroupIds -join ', ')). Rerun interactively to select by object ID."
+        }
+
+        Write-Information "Multiple Entra security groups are named '$groupName':" -InformationAction Continue
+        foreach ($group in $matchingGroups) {
+            $id = if ($group.Id) { $group.Id } else { $group.id }
+            Write-Information "  $id" -InformationAction Continue
+        }
+        do {
+            $selectedId = Read-Host 'Enter the object ID of the group to use, or C to cancel'
+            if ($selectedId -match '^[cC]$') { throw 'Power BI group selection was cancelled.' }
+            $selectedGroup = $matchingGroups | Where-Object {
+                $id = if ($_.Id) { $_.Id } else { $_.id }
+                [string]$id -eq $selectedId.Trim()
+            } | Select-Object -First 1
+            if (-not $selectedGroup) { Write-Warning 'Enter one of the displayed group object IDs, or C to cancel.' }
+        } until ($selectedGroup)
+        $selectedId = if ($selectedGroup.Id) { $selectedGroup.Id } else { $selectedGroup.id }
+        return [pscustomobject]@{ Id = [string]$selectedId; Name = $groupName; IsExisting = $true; IsAllowed = $false }
+    }
+
+    if ($matchingGroups.Count -eq 1) {
+        $selectedId = if ($matchingGroups[0].Id) { $matchingGroups[0].Id } else { $matchingGroups[0].id }
+        return [pscustomobject]@{ Id = [string]$selectedId; Name = $groupName; IsExisting = $true; IsAllowed = $false }
+    }
+
+    [pscustomobject]@{ Id = $null; Name = $groupName; IsExisting = $false; IsAllowed = $false }
+}
+
+function Remove-PowerBIAppRegistration {
+    <#
+    .SYNOPSIS
+        Removes a service principal's direct membership from Power BI allowed groups.
+
+    .DESCRIPTION
+        Reads the Power BI tenant setting to identify allowed groups, then removes the service principal's direct membership from those groups. It does not delete
+        the groups or modify the Power BI tenant setting. Nested membership must be removed separately.
+
+    .PARAMETER AppID
+        The application (client) ID.
+
+    .PARAMETER ServicePrincipalID
+        The service principal object ID. If omitted, it is resolved from AppID.
+
+    .PARAMETER TenantId
+        The tenant ID.
+
+    .PARAMETER M365Environment
+        The Microsoft 365 environment.
+
+    .EXAMPLE
+        Remove-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID -TenantId $TenantId -M365Environment commercial
+
+        Removes direct membership from Power BI allowed groups after confirmation.
+
+    .FUNCTIONALITY
+        Internal
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateScript({
+            if ([guid]::TryParse($_, [ref][guid]::Empty)) { return $true }
+            throw "AppID must be a valid GUID format: $($_)"
+        })]
+        [string]$AppID,
+
+        [Parameter(Mandatory = $false)]
+        [string]$ServicePrincipalID,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$TenantId,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment
+    )
+
+    try {
+        # Identify the service principal and which Power BI allowed groups to check for membership.
+        $context = Get-PowerBIAppRegistrationContext -AppID $AppID -ServicePrincipalID $ServicePrincipalID `
+            -TenantId $TenantId -M365Environment $M365Environment
+        $ServicePrincipalID = $context.ServicePrincipalID
+        $groupIds = @($context.Groups | ForEach-Object {
+            $groupId = if ($_.graphId) { $_.graphId } else { $_.id }
+            if ($groupId) { [string]$groupId }
+        } | Select-Object -Unique)
+
+        if ($groupIds.Count -eq 0) {
+            Write-Verbose 'No allowed Power BI security groups are configured.'
+            return
+        }
+
+        # Record direct memberships and track which groups to check for nested access.
+        $directMemberships = @()
+        $liveGroupIds = @()
+        foreach ($group in $context.Groups) {
+            $groupId = if ($group.graphId) { $group.graphId } else { $group.id }
+            if ([string]::IsNullOrEmpty($groupId) -or $liveGroupIds -contains [string]$groupId) { continue }
+            try {
+                $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember `
+                    -M365Environment $M365Environment -ID $groupId
+            } catch {
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+                    $groupName = if ($group.name) { $group.name } elseif ($group.displayName) { $group.displayName } else { $groupId }
+                    Write-Warning "Power BI allowed group '$groupName' ($groupId) was not found in Microsoft Entra ID. Skipping it; the tenant-setting entry was not changed."
+                    continue
+                }
+                throw "Unable to inspect Power BI allowed group '$groupId' during removal: $($_.Exception.Message)"
+            }
+
+            $liveGroupIds += [string]$groupId
+            $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
+            # Record the group if the service principal is a direct member.
+            if ($members | Where-Object {
+                ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or
+                ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID)
+            } | Select-Object -First 1) {
+                $directMemberships += [PSCustomObject]@{
+                    GroupId = [string]$groupId
+                    GroupName = if ($group.name) { [string]$group.name } elseif ($group.displayName) { [string]$group.displayName } else { [string]$groupId }
+                }
+            }
+        }
+
+        if ($liveGroupIds.Count -eq 0) {
+            Write-Verbose 'No live allowed Power BI security groups were found.'
+            return
+        }
+
+        $matchedGroupIds = @(Get-ServicePrincipalMemberGroupIds -ServicePrincipalID $ServicePrincipalID `
+            -GroupIds $liveGroupIds -M365Environment $M365Environment)
+        $directGroupIds = @($directMemberships | ForEach-Object { $_.GroupId })
+        $indirectGroupIds = @($matchedGroupIds | Where-Object { $directGroupIds -notcontains $_ })
+        if ($indirectGroupIds.Count -gt 0) {
+            # Direct removal cannot clear access inherited through nested groups.
+            throw "Service principal '$AppID' is transitively included in Power BI allowed group(s) '$($indirectGroupIds -join ', ')' through nested group membership. Remove its membership from the nested group(s) and retry; no direct memberships were removed."
+        }
+
+        $removalDeclined = $false
+        foreach ($membership in $directMemberships) {
+            $target = "ServicePrincipal $AppID / Power BI Admin APIs"
+            $action = "Remove service principal from allowed group '$($membership.GroupName)' ($($membership.GroupId))"
+            if ($PSCmdlet.ShouldProcess($target, $action)) {
+                if (-not [guid]::TryParse($membership.GroupId, [ref][guid]::Empty) -or
+                    -not [guid]::TryParse($ServicePrincipalID, [ref][guid]::Empty)) {
+                    throw 'Group and service principal object IDs must be valid GUIDs.'
+                }
+                $deleteUri = Get-ScubaGearGraphEndpoint -CmdletName 'Remove-MgGroupMemberByRef' `
+                    -Environment $M365Environment -Id $membership.GroupId
+                if ([string]::IsNullOrWhiteSpace($deleteUri) -or -not $deleteUri.Contains('{memberId}')) {
+                    throw "Unable to resolve the group-member removal endpoint for environment '$M365Environment'."
+                }
+                $deleteUri = $deleteUri.Replace('{memberId}', $ServicePrincipalID)
+                # The /$ref suffix deletes only the membership, not the service principal.
+                if (-not [System.Uri]::IsWellFormedUriString($deleteUri, [System.UriKind]::Absolute) -or
+                    -not $deleteUri.EndsWith('/$ref')) {
+                    throw 'The group-member removal endpoint must be an absolute URI ending in /$ref.'
+                }
+                $null = Invoke-GraphDirectly -Uri $deleteUri -Method DELETE
+                Write-Output "Removed service principal $AppID from Power BI allowed group '$($membership.GroupName)'."
+            } else {
+                $removalDeclined = $true
+                Write-Output "WhatIf: Would remove service principal $AppID from Power BI allowed group '$($membership.GroupName)' ($($membership.GroupId))."
+            }
+        }
+
+        if ($WhatIfPreference) { return }
+        if ($removalDeclined) {
+            Write-Warning "Power BI access may remain for service principal '$AppID' because removal from one or more allowed groups was declined."
+            return
+        }
+        $remainingGroupIds = @(Get-ServicePrincipalMemberGroupIds -ServicePrincipalID $ServicePrincipalID `
+            -GroupIds $liveGroupIds -M365Environment $M365Environment)
+        if ($remainingGroupIds.Count -gt 0) {
+            throw "Service principal '$AppID' is still included in Power BI allowed group(s) '$($remainingGroupIds -join ', ')' after removing direct memberships. Check for nested group membership and retry."
+        }
+        if ($directMemberships.Count -eq 0) {
+            Write-Verbose "Service principal $AppID is not a direct member of any allowed Power BI security group."
+        }
+    } catch {
+        Write-Warning "Failed to remove Power BI allowed-group membership: $($_.Exception.Message)"
+        throw
+    }
+}
+
+function Add-PowerBIAppRegistration {
+    <#
+    .SYNOPSIS
+        Adds a service principal to a group allowed to access Power BI admin APIs.
+
+    .DESCRIPTION
+        Interactive users can choose the default name, enter a custom name, or select an existing
+        allowed group. A matching Entra security group is reused; otherwise one is created. The
+        service principal is added and the group is appended to the Power BI setting, preserving
+        existing entries. Noninteractive runs use the default name; duplicate matches or stale
+        references stop setup when they require user input.
 
     .PARAMETER AppId
         The application (client) ID of the service principal.
@@ -2727,16 +3127,18 @@ function Set-PowerBIAppRegistration {
         The Microsoft 365 environment. Options are commercial, gcc, gcchigh, dod.
 
     .PARAMETER GroupName
-        The name of the dedicated Entra security group to create/use if appending a new group.
-        Default is "ScubaGear PowerBI Service Principals".
+        The default Entra security group name. Defaults to the configured ScubaGear group name.
 
-    .PARAMETER Force
-        If specified, suppresses interactive prompts and defaults to creating/appending the dedicated group.
-        Does not authorize stale-reference cleanup; remove stale entries manually before using -Force.
+    .EXAMPLE
+        Add-PowerBIAppRegistration -AppID $AppID -ServicePrincipalID $ServicePrincipalID -TenantId $TenantId -M365Environment commercial
 
-    .PARAMETER Remove
-        Removes the service principal from Power BI allowed security groups without deleting the groups
-        or changing the tenant setting.
+        Interactively selects or creates the Power BI access group.
+
+    .NOTES
+        Entra group display names are limited to 256 characters. Group creation also requires a valid mail nickname.
+
+    .OUTPUTS
+        Boolean indicating whether setup completed. Returns false if ShouldProcess declines the operation.
 
     .FUNCTIONALITY
         Internal
@@ -2764,214 +3166,46 @@ function Set-PowerBIAppRegistration {
         [string]$M365Environment,
 
         [Parameter(Mandatory = $false)]
-        [string]$GroupName = [ScubaConfig]::ScubaDefault('PowerBISecurityGroupName'),
-
-        [Parameter(Mandatory = $false)]
-        [switch]$Force,
-
-        [Parameter(Mandatory = $false)]
-        [switch]$Remove
+        [string]$GroupName = [ScubaConfig]::ScubaDefault('PowerBISecurityGroupName')
     )
 
     try {
-        if ([string]::IsNullOrEmpty($ServicePrincipalID)) {
-            $sp = (Invoke-GraphDirectly -Commandlet Get-MgServicePrincipal -M365Environment $M365Environment -queryParams @{
-                '$filter' = "appId eq '$AppID'"
-            }).Value
-            if (-not $sp) {
-                throw "Could not find service principal with AppID '$AppID'."
-            }
-            $ServicePrincipalID = $sp.Id
-        }
-
-        $Token = Get-PowerBIAdminToken -TenantId $TenantId -M365Environment $M365Environment
-        $TenantSettingsRaw = Get-PowerBITenantSettingsRest -BaseUrl $Token.BaseUrl -AccessToken $Token.AccessToken
-
-        $TenantSettings = $TenantSettingsRaw.tenantSettings
-        if (-not $TenantSettings) {
-            throw "Power BI returned no tenant settings."
-        }
-
-        $ReadAdminAPISetting = $TenantSettings | Where-Object { $_.settingName -eq "AllowServicePrincipalsUseReadAdminAPIs" }
-        $ExistingGroups = @(
-            if ($ReadAdminAPISetting -and $ReadAdminAPISetting.PSObject.Properties['enabledSecurityGroups'] -and $ReadAdminAPISetting.enabledSecurityGroups) {
-                $ReadAdminAPISetting.enabledSecurityGroups
-            }
-        )
-
-        if ($Remove) {
-            $AllowedGroupIds = @(foreach ($grp in $ExistingGroups) {
-                $groupId = if ($grp.graphId) { $grp.graphId } else { $grp.id }
-                if ($groupId) { [string]$groupId }
-            })
-            $AllowedGroupIds = @($AllowedGroupIds | Select-Object -Unique)
-
-            if ($AllowedGroupIds.Count -eq 0) {
-                Write-Verbose "No allowed Power BI security groups are configured."
-                return
-            }
-
-            $DirectMemberships = @()
-            $LiveAllowedGroupIds = @()
-            foreach ($grp in $ExistingGroups) {
-                $groupId = if ($grp.graphId) { $grp.graphId } else { $grp.id }
-                if ([string]::IsNullOrEmpty($groupId)) { continue }
-                if ($LiveAllowedGroupIds -contains [string]$groupId) { continue }
-
-                try {
-                    $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $groupId
-                } catch {
-                    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
-                        $groupName = if ($grp.name) { $grp.name } elseif ($grp.displayName) { $grp.displayName } else { $groupId }
-                        Write-Warning "Power BI allowed group '$groupName' ($groupId) was not found in Microsoft Entra ID. Skipping it during service principal removal; the tenant-setting entry was not changed."
-                        continue
-                    }
-                    throw "Unable to inspect Power BI allowed group '$groupId' during removal: $($_.Exception.Message)"
-                }
-
-                $LiveAllowedGroupIds += [string]$groupId
-                $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
-                $servicePrincipalMember = $members | Where-Object {
-                    ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID)
-                } | Select-Object -First 1
-
-                if ($servicePrincipalMember) {
-                    $DirectMemberships += [PSCustomObject]@{
-                        GroupId   = [string]$groupId
-                        GroupName = if ($grp.name) { [string]$grp.name } elseif ($grp.displayName) { [string]$grp.displayName } else { [string]$groupId }
-                    }
-                }
-            }
-
-            if ($LiveAllowedGroupIds.Count -eq 0) {
-                Write-Verbose "No live allowed Power BI security groups were found."
-                return
-            }
-
-            $MatchedGroupIds = @(Get-ServicePrincipalMemberGroupIds -ServicePrincipalID $ServicePrincipalID `
-                -GroupIds $LiveAllowedGroupIds -M365Environment $M365Environment)
-
-            # The transitive check finds nested memberships; only direct memberships can be removed here.
-            $DirectGroupIds = @($DirectMemberships | ForEach-Object { $_.GroupId })
-            $IndirectGroupIds = @($MatchedGroupIds | Where-Object { $DirectGroupIds -notcontains $_ })
-            if ($IndirectGroupIds.Count -gt 0) {
-                throw "Service principal '$AppID' is transitively included in Power BI allowed group(s) '$($IndirectGroupIds -join ', ')' through nested group membership. Remove its membership from the nested group(s) and retry; no direct memberships were removed."
-            }
-
-            $RemovalDeclined = $false
-            foreach ($membership in $DirectMemberships) {
-                $target = "ServicePrincipal $AppID / Power BI Admin APIs"
-                $actionDesc = "Remove service principal from allowed group '$($membership.GroupName)' ($($membership.GroupId))"
-                if ($PSCmdlet.ShouldProcess($target, $actionDesc)) {
-                    if (-not [guid]::TryParse($membership.GroupId, [ref][guid]::Empty) -or
-                        -not [guid]::TryParse($ServicePrincipalID, [ref][guid]::Empty)) {
-                        throw "Group and service principal object IDs must be valid GUIDs."
-                    }
-                    $deleteUri = Get-ScubaGearGraphEndpoint -CmdletName 'Remove-MgGroupMemberByRef' `
-                        -Environment $M365Environment -Id $membership.GroupId
-                    if ([string]::IsNullOrWhiteSpace($deleteUri) -or -not $deleteUri.Contains('{memberId}')) {
-                        throw "Unable to resolve the group-member removal endpoint for environment '$M365Environment'."
-                    }
-                    $deleteUri = $deleteUri.Replace('{memberId}', $ServicePrincipalID)
-                    # Without /$ref, Graph may delete the directory object instead of only its group membership.
-                    if (-not [System.Uri]::IsWellFormedUriString($deleteUri, [System.UriKind]::Absolute) -or
-                        -not $deleteUri.EndsWith('/$ref')) {
-                        throw 'The group-member removal endpoint must be an absolute URI ending in /$ref.'
-                    }
-                    $null = Invoke-GraphDirectly -Uri $deleteUri -Method DELETE
-                    Write-Output "Removed service principal $AppID from Power BI allowed group '$($membership.GroupName)'."
-                } else {
-                    $RemovalDeclined = $true
-                    Write-Output "WhatIf: Would remove service principal $AppID from Power BI allowed group '$($membership.GroupName)' ($($membership.GroupId))."
-                }
-            }
-
-            if ($WhatIfPreference) {
-                return
-            }
-            if ($RemovalDeclined) {
-                Write-Warning "Power BI access may remain for service principal '$AppID' because removal from one or more allowed groups was declined."
-                return
-            }
-
-            $RemainingGroupIds = @(Get-ServicePrincipalMemberGroupIds -ServicePrincipalID $ServicePrincipalID `
-                -GroupIds $LiveAllowedGroupIds -M365Environment $M365Environment)
-            if ($RemainingGroupIds.Count -gt 0) {
-                throw "Service principal '$AppID' is still included in Power BI allowed group(s) '$($RemainingGroupIds -join ', ')' after removing direct memberships. Check for nested group membership and retry."
-            }
-
-            if ($DirectMemberships.Count -eq 0) {
-                Write-Verbose "Service principal $AppID is not a direct member of any allowed Power BI security group."
-            }
-            return
-        }
-
-        # Check if the service principal is already a member of any existing allowed group
-        $alreadyMemberGroup = $null
-        $AllowedGroupIds = @(foreach ($grp in $ExistingGroups) {
-            $gid = if ($grp.graphId) { $grp.graphId } else { $grp.id }
-            if ($gid) { [string]$gid }
-        })
-
-        if ($AllowedGroupIds.Count -gt 0) {
-            try {
-                $matchedGroupIds = @(Get-ServicePrincipalMemberGroupIds -ServicePrincipalID $ServicePrincipalID `
-                    -GroupIds $AllowedGroupIds -M365Environment $M365Environment)
-
-                if (@($matchedGroupIds).Count -gt 0) {
-                    $firstMatchedId = @($matchedGroupIds)[0]
-                    $alreadyMemberGroup = $ExistingGroups | Where-Object {
-                        $gid = if ($_.graphId) { $_.graphId } else { $_.id }
-                        $gid -eq $firstMatchedId
-                    }
-                }
-            } catch {
-                throw "Unable to verify Power BI allowed-group membership: $($_.Exception.Message)"
-            }
-        }
+        $context = Get-PowerBIAppRegistrationContext -AppID $AppID -ServicePrincipalID $ServicePrincipalID `
+            -TenantId $TenantId -M365Environment $M365Environment
+        $ServicePrincipalID = $context.ServicePrincipalID
+        $Token = $context.Token
+        $ReadAdminAPISetting = $context.Setting
+        $ExistingGroups = @($context.Groups)
 
         $settingEnabled = [bool]($ReadAdminAPISetting -and $ReadAdminAPISetting.enabled -eq $true)
+        # Track Power BI allowed-group references whose Entra groups no longer exist.
         $staleGroups = @()
-        $selectableGroups = @($ExistingGroups)
-        if (-not $alreadyMemberGroup -or -not $settingEnabled) {
-            $selectableGroups = @()
-            foreach ($grp in $ExistingGroups) {
-                $grpId = if ($grp.graphId) { $grp.graphId } else { $grp.id }
-                if ([string]::IsNullOrEmpty($grpId)) {
-                    Write-Warning "A Power BI allowed group has no object ID and cannot be selected. Check the Power BI tenant setting."
-                    continue
-                }
-                try {
-                    $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $grpId
-                    $selectableGroups += $grp
-                    $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
-                    if (-not $alreadyMemberGroup -and ($members | Where-Object { ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID) })) {
-                        $alreadyMemberGroup = $grp
-                        if ($settingEnabled -and $staleGroups.Count -eq 0) { break }
-                    }
-                } catch {
-                    # Only a 404 identifies a missing group; other failures must not be treated as stale references.
-                    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
-                        $missingGroupName = if ($grp.name) { $grp.name } elseif ($grp.displayName) { $grp.displayName } else { $grpId }
-                        $staleGroups += [PSCustomObject]@{ Id = [string]$grpId; Name = $missingGroupName }
-                        Write-Warning "Power BI allowed group '$missingGroupName' ($grpId) was not found in Microsoft Entra ID. Its Power BI tenant-setting entry may be stale."
-                    } else {
-                        throw "Unable to inspect members of Power BI allowed group '$grpId': $($_.Exception.Message)"
-                    }
+        $selectableGroups = @()
+        foreach ($grp in $ExistingGroups) {
+            $grpId = if ($grp.graphId) { $grp.graphId } else { $grp.id }
+            if ([string]::IsNullOrEmpty($grpId)) {
+                Write-Warning "A Power BI allowed group has no object ID and cannot be selected. Check the Power BI tenant setting."
+                continue
+            }
+            try {
+                $null = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $grpId
+                $selectableGroups += $grp
+            } catch {
+                # Only a 404 identifies a missing group; other failures must not be treated as stale references.
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+                    $missingGroupName = if ($grp.name) { $grp.name } elseif ($grp.displayName) { $grp.displayName } else { $grpId }
+                    $staleGroups += [PSCustomObject]@{ Id = [string]$grpId; Name = $missingGroupName }
+                    Write-Warning "Power BI allowed group '$missingGroupName' ($grpId) was not found in Microsoft Entra ID. Its Power BI tenant-setting entry may be stale."
+                } else {
+                    throw "Unable to inspect members of Power BI allowed group '$grpId': $($_.Exception.Message)"
                 }
             }
-        }
-
-        if ($alreadyMemberGroup -and $settingEnabled -and $staleGroups.Count -eq 0) {
-            Write-Output "Service principal $AppID is already an authorized member of allowed group '$($alreadyMemberGroup.name)' ($($alreadyMemberGroup.graphId))."
-            return
         }
 
         if ($staleGroups.Count -gt 0) {
             $staleGroupDescriptions = ($staleGroups | ForEach-Object { "'$($_.Name)' ($($_.Id))" } | Select-Object -Unique) -join ', '
             if (-not $WhatIfPreference) {
-                # Stale-reference cleanup changes tenant settings, so even -Force cannot approve it implicitly.
-                if ($Force -or -not [Environment]::UserInteractive) {
+                if (-not [Environment]::UserInteractive) {
                     throw "Removing stale Power BI group references requires interactive confirmation. Remove $staleGroupDescriptions from the Power BI tenant setting manually, or rerun setup interactively."
                 }
                 do {
@@ -2992,102 +3226,18 @@ function Set-PowerBIAppRegistration {
             })
         }
 
-        # Determine target group
-        $isExistingGroupSelected = $false
-        $targetGroupId = $null
-        $targetGroupName = $null
-
-        # Check if the dedicated $GroupName already exists in the selectable groups
-        $existingDedicatedGroupIndexes = @()
-        $existingDedicatedGroupIds = @()
-        for ($i = 0; $i -lt $selectableGroups.Count; $i++) {
-            $g = $selectableGroups[$i]
-            $gName = if ($g.name) { $g.name } else { $g.displayName }
-            $gId = if ($g.graphId) { $g.graphId } else { $g.id }
-            if ($gName -eq $GroupName -and $gId -and $gId -notin $existingDedicatedGroupIds) {
-                $existingDedicatedGroupIndexes += $i
-                $existingDedicatedGroupIds += [string]$gId
-            }
-        }
-
-        if ($existingDedicatedGroupIds.Count -gt 1 -and ($Force -or -not [Environment]::UserInteractive)) {
-            throw "Multiple allowed Power BI groups are named '$GroupName' (IDs: $($existingDedicatedGroupIds -join ', ')). Rerun interactively to select a group."
-        }
-
-        if ($selectableGroups.Count -gt 0 -and -not $Force -and [Environment]::UserInteractive) {
-            Write-Information "" -InformationAction Continue
-            Write-Information "Power BI tenant setting 'Service principals can access read-only admin APIs' is currently enabled for the following security group(s):" -InformationAction Continue
-            for ($i = 0; $i -lt $selectableGroups.Count; $i++) {
-                $g = $selectableGroups[$i]
-                $gName = if ($g.name) { $g.name } else { "Unnamed group" }
-                $gId = if ($g.graphId) { $g.graphId } else { $g.id }
-                Write-Information "  [$($i + 1)] $gName (ID: $gId)" -InformationAction Continue
-            }
-
-            if ($existingDedicatedGroupIndexes.Count -gt 0) {
-                # Require an explicit selection when duplicate dedicated-group names are already allowed.
-                Write-Information "" -InformationAction Continue
-                if ($existingDedicatedGroupIds.Count -gt 1) {
-                    Write-Information "Multiple allowed groups are named '$GroupName'; select using the displayed object IDs." -InformationAction Continue
-                    do {
-                        $choice = Read-Host "Select an option [1-$($selectableGroups.Count)] (required; C to cancel)"
-                        if ($choice -match '^[cC]$') {
-                            throw "Power BI group selection was cancelled."
-                        }
-                        $choiceIndex = 0
-                        $validChoice = [int]::TryParse($choice, [ref]$choiceIndex) -and $choiceIndex -ge 1 -and $choiceIndex -le $selectableGroups.Count
-                        if (-not $validChoice) { Write-Warning "Enter a number from 1 to $($selectableGroups.Count), or C to cancel." }
-                    } until ($validChoice)
-                } else {
-                    # A unique dedicated group remains the default selection.
-                    $defaultIndex = $existingDedicatedGroupIndexes[0] + 1
-                    $choice = Read-Host "Select an option [1-$($selectableGroups.Count)] (Default: $defaultIndex)"
-                    if ([string]::IsNullOrWhiteSpace($choice)) {
-                        $choice = "$defaultIndex"
-                    }
-                }
-
-                if ([int]::TryParse($choice, [ref]$null) -and [int]$choice -ge 1 -and [int]$choice -le $selectableGroups.Count) {
-                    $chosenGroup = $selectableGroups[[int]$choice - 1]
-                    $targetGroupId = if ($chosenGroup.graphId) { $chosenGroup.graphId } else { $chosenGroup.id }
-                    $targetGroupName = if ($chosenGroup.name) { $chosenGroup.name } else { "Selected Group" }
-                    $isExistingGroupSelected = $true
-                }
-            } else {
-                # Dedicated group not in allowed list: offer existing groups or create & append new
-                $createOptionIndex = $selectableGroups.Count + 1
-                Write-Information "  [$createOptionIndex] Create a new dedicated security group and append it ('$GroupName')" -InformationAction Continue
-                Write-Information "" -InformationAction Continue
-
-                $choice = Read-Host "Select an option [1-$createOptionIndex] (Default: $createOptionIndex)"
-                if ([string]::IsNullOrWhiteSpace($choice)) {
-                    $choice = "$createOptionIndex"
-                }
-
-                if ([int]::TryParse($choice, [ref]$null) -and [int]$choice -ge 1 -and [int]$choice -le $selectableGroups.Count) {
-                    $chosenGroup = $selectableGroups[[int]$choice - 1]
-                    $targetGroupId = if ($chosenGroup.graphId) { $chosenGroup.graphId } else { $chosenGroup.id }
-                    $targetGroupName = if ($chosenGroup.name) { $chosenGroup.name } else { "Selected Group" }
-                    $isExistingGroupSelected = $true
-                }
-            }
-        }
-
-        # If not selected via prompt (or in non-interactive/force mode)
-        if (-not $isExistingGroupSelected) {
-            if ($existingDedicatedGroupIndexes.Count -gt 0) {
-                $chosenGroup = $selectableGroups[$existingDedicatedGroupIndexes[0]]
-                $targetGroupId = if ($chosenGroup.graphId) { $chosenGroup.graphId } else { $chosenGroup.id }
-                $targetGroupName = if ($chosenGroup.name) { $chosenGroup.name } else { $GroupName }
-                $isExistingGroupSelected = $true
-            } else {
-                $targetGroupName = $GroupName
-            }
-        }
+        # Find an existing group to reuse or get the name for a new group.
+        $selection = Resolve-PowerBIGroupSelection -AllowedGroups $selectableGroups `
+            -DefaultGroupName $GroupName -M365Environment $M365Environment
+        $targetGroupId = $selection.Id
+        $targetGroupName = $selection.Name
+        $isExistingGroupSelected = $selection.IsExisting
 
         $target = "ServicePrincipal $AppID / Power BI Admin APIs"
-        $actionDesc = if ($isExistingGroupSelected) {
+        $actionDesc = if ($selection.IsAllowed) {
             "Add service principal to existing allowed group '$targetGroupName' ($targetGroupId)"
+        } elseif ($isExistingGroupSelected) {
+            "Add service principal to existing group '$targetGroupName' ($targetGroupId) and allow it in the Power BI tenant setting"
         } else {
             "Create/use group '$targetGroupName', add service principal, and append to Power BI tenant setting"
         }
@@ -3096,119 +3246,61 @@ function Set-PowerBIAppRegistration {
         }
 
         if ($PSCmdlet.ShouldProcess($target, $actionDesc)) {
-            $catalog = Get-ScubaGearCatalog
-            $GraphBase = ($catalog | Where-Object { $_.entryType -eq 'graphConnect' -and $_.supportedEnv -contains $M365Environment }).endpointPath
-            if (-not $GraphBase) {
-                throw "Unable to resolve the Microsoft Graph base URL for environment '$M365Environment'."
-            }
             $groupsToConfigure = @($ExistingGroups)
             $updateSetting = (-not $settingEnabled -or $staleGroups.Count -gt 0)
 
-            if ($isExistingGroupSelected) {
-                # Add SP to the selected existing group
-                $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $targetGroupId
-                $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
-                if (-not ($members | Where-Object { ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID) })) {
-                    $memberBody = @{
-                        "@odata.id" = "$GraphBase/v1.0/directoryObjects/$ServicePrincipalID"
-                    }
-                    $memberUri = Get-ScubaGearGraphEndpoint -CmdletName 'New-MgGroupMemberByRef' `
-                        -Environment $M365Environment -Id $targetGroupId
-                    if ([string]::IsNullOrWhiteSpace($memberUri)) {
-                        throw "Unable to resolve the group-member addition endpoint for environment '$M365Environment'."
-                    }
-                    $null = Invoke-GraphDirectly -Uri $memberUri -Method POST -Body $memberBody
-                    Write-Output "Successfully added service principal $AppID to group '$targetGroupName'."
-                } else {
-                    Write-Verbose "Service principal $AppID is already a member of group '$targetGroupName'."
+            # Create a new Entra security group if no existing group was found.
+            if (-not $targetGroupId) {
+                # Graph limits mailNickname to 64 ASCII characters and rejects punctuation.
+                $mailNickname = [regex]::Replace($targetGroupName, '[^a-zA-Z0-9]', '')
+                if (-not $mailNickname) { $mailNickname = 'ScubaGearPowerBI' }
+                if ($mailNickname.Length -gt 64) { $mailNickname = $mailNickname.Substring(0, 64) }
+
+                $groupBody = @{
+                    displayName     = $targetGroupName
+                    mailEnabled     = $false
+                    mailNickname    = $mailNickname
+                    securityEnabled = $true
+                    description     = 'Security group for ScubaGear service principal Power BI read-only admin API access'
+                }
+                $groupUri = Get-ScubaGearGraphEndpoint -CmdletName 'New-MgGroup' -Environment $M365Environment
+                if ([string]::IsNullOrWhiteSpace($groupUri)) {
+                    throw "Unable to resolve the group-creation endpoint for environment '$M365Environment'."
+                }
+                $createdGroup = Invoke-GraphDirectly -Uri $groupUri -Method POST -Body $groupBody
+                $targetGroupId = if ($createdGroup.id) { $createdGroup.id } elseif ($createdGroup.Id) { $createdGroup.Id } else { $createdGroup['id'] }
+                if ([string]::IsNullOrWhiteSpace([string]$targetGroupId)) {
+                    throw "Microsoft Graph created group '$targetGroupName' without returning an object ID."
                 }
             }
-            else {
-                # Find or create dedicated group in Entra
-                $matchingGroups = @((Invoke-GraphDirectly -Commandlet Get-MgBetaGroup -M365Environment $M365Environment -queryParams @{
-                    '$filter' = "displayName eq '$GroupName'"
-                }).Value)
 
-                if ($matchingGroups.Count -gt 1) {
-                    $matchingGroupIds = @($matchingGroups | ForEach-Object { if ($_.Id) { [string]$_.Id } else { [string]$_.id } })
-                    if ($Force -or -not [Environment]::UserInteractive) {
-                        throw "Multiple Entra groups are named '$GroupName' (IDs: $($matchingGroupIds -join ', ')). Rerun interactively to select a group."
-                    }
+            $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $targetGroupId
+            $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
+            if (-not ($members | Where-Object { ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID) })) {
+                $catalog = Get-ScubaGearCatalog
+                $graphBase = ($catalog | Where-Object { $_.entryType -eq 'graphConnect' -and $_.supportedEnv -contains $M365Environment }).endpointPath
+                if (-not $graphBase) {
+                    throw "Unable to resolve the Microsoft Graph base URL for environment '$M365Environment'."
+                }
+                $memberBody = @{ '@odata.id' = "$graphBase/v1.0/directoryObjects/$ServicePrincipalID" }
+                $memberUri = Get-ScubaGearGraphEndpoint -CmdletName 'New-MgGroupMemberByRef' `
+                    -Environment $M365Environment -Id $targetGroupId
+                if ([string]::IsNullOrWhiteSpace($memberUri)) {
+                    throw "Unable to resolve the group-member addition endpoint for environment '$M365Environment'."
+                }
+                $null = Invoke-GraphDirectly -Uri $memberUri -Method POST -Body $memberBody
+            } else {
+                Write-Verbose "Service principal $AppID is already a member of group '$targetGroupName'."
+            }
 
-                    Write-Information "Multiple Entra groups are named '$GroupName':" -InformationAction Continue
-                    for ($i = 0; $i -lt $matchingGroups.Count; $i++) {
-                        $matchId = if ($matchingGroups[$i].Id) { $matchingGroups[$i].Id } else { $matchingGroups[$i].id }
-                        Write-Information "  [$($i + 1)] ID: $matchId" -InformationAction Continue
-                    }
-                    do {
-                        $choice = Read-Host "Select a group [1-$($matchingGroups.Count)], or C to cancel"
-                        if ($choice -match '^[cC]$') {
-                            throw "Power BI group selection was cancelled."
-                        }
-                        $choiceIndex = 0
-                        $validChoice = [int]::TryParse($choice, [ref]$choiceIndex) -and $choiceIndex -ge 1 -and $choiceIndex -le $matchingGroups.Count
-                        if (-not $validChoice) { Write-Warning "Enter a number from 1 to $($matchingGroups.Count), or C to cancel." }
-                    } until ($validChoice)
-                    $group = $matchingGroups[$choiceIndex - 1]
-                } elseif ($matchingGroups.Count -eq 1) {
-                    $group = $matchingGroups[0]
-                }
-
-                if (-not $matchingGroups.Count) {
-                    Write-Verbose "Creating Entra security group '$GroupName'"
-                    $groupBody = @{
-                        displayName     = $GroupName
-                        mailEnabled     = $false
-                        mailNickname    = ($GroupName -replace '[^a-zA-Z0-9]', '')
-                        securityEnabled = $true
-                        description     = "Security group for ScubaGear service principal Power BI read-only admin API access"
-                    }
-                    $groupUri = Get-ScubaGearGraphEndpoint -CmdletName 'New-MgGroup' -Environment $M365Environment
-                    if ([string]::IsNullOrWhiteSpace($groupUri)) {
-                        throw "Unable to resolve the group-creation endpoint for environment '$M365Environment'."
-                    }
-                    $createdGroup = Invoke-GraphDirectly -Uri $groupUri -Method POST -Body $groupBody
-                    $targetGroupId = if ($createdGroup.id) { $createdGroup.id } elseif ($createdGroup.Id) { $createdGroup.Id } else { $createdGroup['id'] }
-                    Write-Output "Created Entra security group '$GroupName' ($targetGroupId)."
-                }
-                else {
-                    $targetGroupId = if ($group.Id) { $group.Id } else { $group.id }
-                    Write-Verbose "Found existing Entra security group '$GroupName' ($targetGroupId)."
-                }
-
-                # Add SP as member
-                $membersResponse = Invoke-GraphDirectly -Commandlet Get-MgBetaGroupMember -M365Environment $M365Environment -ID $targetGroupId
-                $members = if ($membersResponse.PSObject.Properties['Value']) { $membersResponse.Value } else { $membersResponse }
-                if (-not ($members | Where-Object { ($_.Id -eq $ServicePrincipalID) -or ($_.id -eq $ServicePrincipalID) -or ($_.AppId -eq $AppID) -or ($_.appId -eq $AppID) })) {
-                    $memberBody = @{
-                        "@odata.id" = "$GraphBase/v1.0/directoryObjects/$ServicePrincipalID"
-                    }
-                    $memberUri = Get-ScubaGearGraphEndpoint -CmdletName 'New-MgGroupMemberByRef' `
-                        -Environment $M365Environment -Id $targetGroupId
-                    if ([string]::IsNullOrWhiteSpace($memberUri)) {
-                        throw "Unable to resolve the group-member addition endpoint for environment '$M365Environment'."
-                    }
-                    $null = Invoke-GraphDirectly -Uri $memberUri -Method POST -Body $memberBody
-                    Write-Output "Successfully added service principal $AppID to group '$targetGroupName'."
-                }
-                else {
-                    Write-Verbose "Service principal $AppID is already a member of group '$targetGroupName'."
-                }
-
-                # Preserve all existing groups and append the new one if not already in the list
-                $groupAlreadyInSetting = $ExistingGroups | Where-Object {
-                    $gid = if ($_.graphId) { $_.graphId } else { $_.id }
-                    $gid -eq $targetGroupId
-                }
-
-                if (-not $groupAlreadyInSetting) {
-                    $NewGroupEntry = [PSCustomObject]@{
-                        graphId = $targetGroupId
-                        name    = $GroupName
-                    }
-                    $groupsToConfigure += $NewGroupEntry
-                    $updateSetting = $true
-                }
+            # Compare object IDs because display names are not unique.
+            $groupAlreadyInSetting = $groupsToConfigure | Where-Object {
+                $groupId = if ($_.graphId) { $_.graphId } else { $_.id }
+                [string]$groupId -eq [string]$targetGroupId
+            }
+            if (-not $groupAlreadyInSetting) {
+                $groupsToConfigure += [PSCustomObject]@{ graphId = $targetGroupId; name = $targetGroupName }
+                $updateSetting = $true
             }
 
             if ($updateSetting) {
@@ -3235,26 +3327,27 @@ function Set-PowerBIAppRegistration {
                     } else {
                         $ResponseHeaders | Where-Object { $_.Key -eq 'x-ms-public-api-error-code' } | ForEach-Object { $_.Value }
                     }
-                    if ($M365Environment -eq 'gcchigh' -and
-                        ($_.ErrorDetails.Message -match '"errorCode"\s*:\s*"FeatureNotAvailable"' -or
-                         @($ResponseErrorCode) -contains 'FeatureNotAvailable')) {
+                    # Some tenants return FeatureNotAvailable for this update; suggest manual configuration.
+                    if ($_.ErrorDetails.Message -match '"errorCode"\s*:\s*"FeatureNotAvailable"' -or
+                        @($ResponseErrorCode) -contains 'FeatureNotAvailable') {
                         $manualCleanup = if ($staleGroups.Count -gt 0) {
                             " Remove stale allowed-group reference(s) $staleGroupDescriptions from the Power BI tenant setting."
                         } else { "" }
-                        Write-Warning "Power BI tenant-setting update returned 'FeatureNotAvailable' in GCC High. In the Power BI admin portal (Tenant settings > Admin API settings), enable 'Service principals can access read-only admin APIs' and include security group '$targetGroupName' ($targetGroupId) in the allowed security groups.$manualCleanup Then run Get-ScubaGearAppPermission to verify access."
+
+                        Write-Warning "Power BI tenant-setting update returned 'FeatureNotAvailable' in environment '$M365Environment'. In the Power BI admin portal (Tenant settings > Admin API settings), enable 'Service principals can access read-only admin APIs' and include security group '$targetGroupName' ($targetGroupId) in the allowed security groups.$manualCleanup Then run Get-ScubaGearAppPermission to verify access."
                     }
                     throw
                 }
-                Write-Output "Successfully updated Power BI tenant setting 'AllowServicePrincipalsUseReadAdminAPIs' with group '$targetGroupName'."
             }
+            return $true
         }
         else {
             Write-Output "WhatIf: Would configure Power BI read-only admin API access ($actionDesc)"
+            return $false
         }
     }
     catch {
-        $operation = if ($Remove) { "remove Power BI allowed-group membership" } else { "configure Power BI app registration" }
-        Write-Warning "Failed to $($operation): $($_.Exception.Message)"
+        Write-Warning "Failed to configure Power BI app registration: $($_.Exception.Message)"
         throw
     }
 }
@@ -3566,7 +3659,8 @@ Creating new ScubaGear Service Principal with the following configuration:
                 $TenantID = ($SP).AppOwnerOrganizationID
 
                 Write-Verbose "Setting up Power BI read-only admin API access for the service principal"
-                $pbiSuccess = Set-PowerBIAppRegistration -AppID $appId -ServicePrincipalID ($SP).Id -TenantId $TenantID -M365Environment $M365Environment
+                $pbiSuccess = Add-PowerBIAppRegistration -AppID $appId -ServicePrincipalID ($SP).Id `
+                    -TenantId $TenantID -M365Environment $M365Environment
                 if ($pbiSuccess) {
                     Write-Verbose "Power BI read-only admin API setup was successful"
                     $AppInfo | Add-Member -MemberType NoteProperty -Name "PowerBIRegistered" -Value $true -Force
