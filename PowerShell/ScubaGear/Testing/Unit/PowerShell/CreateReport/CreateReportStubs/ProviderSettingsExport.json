@@ -17016,7 +17016,8 @@
     {
       "Name": "agency.onmicrosoft.com",
       "DisplayName": "Cybersecurity and Infrastructure Security Agency",
-      "AuditDisabled": false
+      "AuditDisabled": false,
+      "RejectDirectSend": true
     }
   ],
   "exo_successful_commands": [

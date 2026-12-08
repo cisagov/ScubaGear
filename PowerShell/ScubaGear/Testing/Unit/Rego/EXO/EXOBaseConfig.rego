@@ -51,5 +51,6 @@ ConnFilter:= {
 OrgConfig:={
     "AuditDisabled": false,
     "Identity": "Test name",
-    "Name": "A"
+    "Name": "A",
+    "RejectDirectSend": true
 }

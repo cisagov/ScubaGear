@@ -2575,6 +2575,22 @@
     {
         "ActualValue":  [
                             {
+                                "DisplayName":  "Cybersecurity and Infrastructure Security Agency",
+                                "Name":  "agency.onmicrosoft.com",
+                                "RejectDirectSend":  true
+                            }
+                        ],
+        "Commandlet":  [
+                           "Get-OrganizationConfig"
+                       ],
+        "Criticality":  "Shall",
+        "PolicyId":  "MS.EXO.14.1v3",
+        "ReportDetails":  "Requirement met",
+        "RequirementMet":  true
+    },
+    {
+        "ActualValue":  [
+                            {
                                 "domain":  "agency.org",
                                 "log":  [
                                             {

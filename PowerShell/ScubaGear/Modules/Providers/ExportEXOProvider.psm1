@@ -85,6 +85,7 @@ function Export-EXOProvider {
 
     <#
     MS.EXO.13.1v1
+    MS.EXO.14.1v3
     #>
     $OrgConfigProperties = @(
         "Name",
@@ -100,7 +101,8 @@ function Export-EXOProvider {
         "SmtpActionableMessagesEnabled",
         "ActivityBasedAuthenticationTimeoutEnabled",
         "ActivityBasedAuthenticationTimeoutInterval",
-        "BookingsEnabled"
+        "BookingsEnabled",
+        "RejectDirectSend"
     )
     $Config = $Tracker.TryCommand("Invoke-EXORestMethod", @{CmdletName = "Get-OrganizationConfig"; ApiEndpoint = $ApiEndpoint; AccessToken = $AccessToken}) | Select-Object $OrgConfigProperties
     $Config = ConvertTo-Json @($Config)
