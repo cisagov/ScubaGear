@@ -123,32 +123,24 @@ Get-ScubaGearAppPermission `
 ```
 
 > [!NOTE]
-> With `powerbi` selected, setup and remediation configure **read-only admin
-> API access** by prompting for the default group name, a custom name, or an
-> existing allowed group (shown with its object ID). The default is
-> `ScubaGear PowerBI Service Principals`. For a name, ScubaGear reuses a
-> matching Entra security group or creates one, then adds it to the Power BI
-> setting if needed. Other allowed groups are preserved. In noninteractive
+> With `powerbi` selected, setup and remediation configure **read-only admin API access** by prompting for the default group name, a custom name, or an
+> existing allowed group (shown with its object ID). The default is `ScubaGear PowerBI Service Principals`. For a name, ScubaGear reuses a
+> matching Entra security group or creates one, then adds it to the Power BI setting if needed. Other allowed groups are preserved. In noninteractive
 > runs, ScubaGear uses the default group name.
 >
 > - **Duplicate names:** Choose the intended group using its object ID.
-> - **Deleted groups:** Setup asks before removing stale Power BI references;
->   declining stops Power BI setup. No Entra groups are deleted. Unattended
+> - **Deleted groups:** Setup asks before removing stale Power BI references; declining stops Power BI setup. No Entra groups are deleted. Unattended
 >   runs require manual cleanup first.
-> - **Removing Power BI access:** When `powerbi` is not selected, remediation
->   removes the service principal from allowed groups where it is a direct
->   member. Deleted groups are skipped; no groups are deleted and the Power BI
->   tenant setting stays unchanged. Other group lookup errors stop removal.
+> - **Removing Power BI access:** When `powerbi` is not selected, remediation removes the service principal from allowed groups where it is a direct
+>   member. Deleted groups are skipped; no groups are deleted and the Power BI tenant setting stays unchanged. Other group lookup errors stop removal.
 >
 > `Get-ScubaGearAppPermission` audits access without making changes.
 > Use `-WhatIf` with setup/remediation commands to preview changes.
 > [Manual setup](noninteractive.md#power-bi-tenant-setting) is also available.
 
 > [!NOTE]
-> **GCC High:** If an update returns `FeatureNotAvailable`, follow the warning
-> to allow the specified group in the Power BI admin portal and remove any
-> identified stale references. Then rerun `Get-ScubaGearAppPermission` to
-> verify access.
+> If an update in any environment returns `FeatureNotAvailable`, follow the warning to allow the specified group in the Power BI admin portal and remove
+> any identified stale references. Then rerun `Get-ScubaGearAppPermission` to verify access.
 
 **Expected result:** Status should show "No action needed - service principal is correctly configured."
 
