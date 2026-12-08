@@ -948,9 +948,9 @@ InModuleScope ServicePrincipal {
                 @{ Environment = 'gcchigh'; ErrorBody = '{"errorCode":"Forbidden","message":"FeatureNotAvailable"}'; Expected = 0 }
                 @{ Environment = 'gcchigh'; ErrorBody = '{"errorCode":"FeatureNotAvailableOther"}'; Expected = 0 }
                 @{ Environment = 'gcchigh'; ErrorBody = $null; Expected = 0 }
-                @{ Environment = 'commercial'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 0 }
-                @{ Environment = 'gcc'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 0 }
-                @{ Environment = 'dod'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 0 }
+                @{ Environment = 'commercial'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 1 }
+                @{ Environment = 'gcc'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 1 }
+                @{ Environment = 'dod'; ErrorBody = '{"errorCode":"FeatureNotAvailable"}'; Expected = 1 }
             ) {
                 $script:PowerBITestUpdateError.ErrorDetails = if ($null -ne $ErrorBody) {
                     [System.Management.Automation.ErrorDetails]::new($ErrorBody)
@@ -968,7 +968,7 @@ InModuleScope ServicePrincipal {
                 if ($Expected -eq 1) {
                     Should -Invoke -CommandName Write-Warning -Times 1 -Exactly -ParameterFilter {
                         $Message -match 'FeatureNotAvailable' -and
-                        $Message -match 'GCC High' -and
+                        $Message -match "environment '$Environment'" -and
                         $Message -match 'Test group' -and
                         $Message -match $script:PowerBITestGroupId -and
                         $Message -match 'Get-ScubaGearAppPermission' -and
@@ -986,14 +986,14 @@ InModuleScope ServicePrincipal {
                     Add-Type -AssemblyName System.Net.Http
                 }
 
-                It "shows manual guidance only for GCC High FeatureNotAvailable (<Environment>, <HeaderCode>)" -ForEach @(
+                It "shows manual guidance for FeatureNotAvailable response headers (<Environment>, <HeaderCode>)" -ForEach @(
                     @{ Environment = 'gcchigh'; HeaderCode = 'FeatureNotAvailable'; Expected = 1 }
                     @{ Environment = 'gcchigh'; HeaderCode = 'Forbidden'; Expected = 0 }
                     @{ Environment = 'gcchigh'; HeaderCode = 'FeatureNotAvailableOther'; Expected = 0 }
                     @{ Environment = 'gcchigh'; HeaderCode = $null; Expected = 0 }
-                    @{ Environment = 'commercial'; HeaderCode = 'FeatureNotAvailable'; Expected = 0 }
-                    @{ Environment = 'gcc'; HeaderCode = 'FeatureNotAvailable'; Expected = 0 }
-                    @{ Environment = 'dod'; HeaderCode = 'FeatureNotAvailable'; Expected = 0 }
+                    @{ Environment = 'commercial'; HeaderCode = 'FeatureNotAvailable'; Expected = 1 }
+                    @{ Environment = 'gcc'; HeaderCode = 'FeatureNotAvailable'; Expected = 1 }
+                    @{ Environment = 'dod'; HeaderCode = 'FeatureNotAvailable'; Expected = 1 }
                 ) {
                     $Response = if ($HeaderType -eq 'WebHeaderCollection') {
                         [PSCustomObject]@{
@@ -1019,6 +1019,7 @@ InModuleScope ServicePrincipal {
                         Should -Invoke -CommandName Write-Warning -Times $Expected -Exactly -ParameterFilter {
                             $Message -match 'Power BI admin portal' -and
                             $Message -match 'FeatureNotAvailable' -and
+                            $Message -match "environment '$Environment'" -and
                             $Message -match $script:PowerBITestGroupId
                         }
                         Should -Invoke -CommandName Invoke-ScubaRestMethod -Times 1 -Exactly
