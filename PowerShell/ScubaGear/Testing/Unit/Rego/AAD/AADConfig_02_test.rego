@@ -2404,4 +2404,117 @@ test_GuestBlockServicePlans_Incorrect if {
     ])
     TestResult("MS.AAD.2.6v1", Output, ReportDetailStr, false) == true
 }
+#--
+
+#
+# License coverage warning for the user risk and sign-in risk controls
+#--
+# The user risk and sign-in risk policies only evaluate users that have a Microsoft Entra ID P2 license
+P2CoverageNoteStr(Licensed, Total) := concat(" ", [
+    $"**NOTE: Only {Licensed} of {Total} enabled member users are assigned a license",
+    "that includes Microsoft Entra ID P2. Users without a P2 license are not evaluated by user risk or sign-in risk",
+    "policies and remain unprotected regardless of this result.",
+    "Assign P2 licenses to all users who should be protected**"
+])
+
+WithP2CoverageNote(Details, Licensed, Total) := replace(
+    Details, ". <a href='#caps'>", $". {P2CoverageNoteStr(Licensed, Total)}. <a href='#caps'>")
+
+test_P2CoverageGap_UserRisk_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    # The warning does not change whether the requirement is met
+    TestResult("MS.AAD.2.1v2", Output, WithP2CoverageNote(MeetsRequirementsDetails, 12, 28), true) == true
+}
+
+test_P2CoverageGap_UserRiskNotMet_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [ConditionalAccessPolicies]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 0}
+
+    TestResult("MS.AAD.2.1v2", Output, WithP2CoverageNote(NoPolicyDetails, 0, 28), false) == true
+}
+
+test_P2CoverageGap_SignInRisk_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [SignInRiskPasswordless]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    TestResult("MS.AAD.2.3v2", Output, WithP2CoverageNote(SignInRiskPassedStr("Test Policy"), 12, 28), true) == true
+}
+
+test_P2CoverageGap_PasswordSignInRisk_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [SignInRiskPasswordless]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    TestResult("MS.AAD.2.4v1", Output, WithP2CoverageNote(SignInRiskNotRequiredStr, 12, 28), true) == true
+}
+
+test_P2CoverageGap_MFAUserRisk_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [MFAUserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    TestResult("MS.AAD.2.5v1", Output, WithP2CoverageNote(MeetsRequirementsDetails, 12, 28), true) == true
+}
+
+test_P2CoverageGap_GuestBlock_Warns if {
+    Output := aad.tests with input.conditional_access_policies as [GuestBlockPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    TestResult("MS.AAD.2.6v1", Output, WithP2CoverageNote(MeetsRequirementsDetails, 12, 28), true) == true
+}
+
+# Not applicable results have nothing to protect, so they are not annotated
+test_P2CoverageGap_MFANotApplicable_NoWarning if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 12}
+
+    TestResult("MS.AAD.2.5v1", Output, CheckedSkippedDetails("MS.AAD.2.5v1", NotApplicableDetails), true) == true
+}
+
+test_P2CoverageFull_NoWarning if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 28}
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
+}
+
+# The provider exports -1 when the counts could not be read
+test_P2CoverageUnknown_NoWarning if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": -1, "P2LicensedEnabledMemberUsers": -1}
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
+}
+
+test_P2CoverageNoEnabledMembers_NoWarning if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as ServicePlans
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 0, "P2LicensedEnabledMemberUsers": 0}
+
+    TestResult("MS.AAD.2.1v2", Output, MeetsRequirementsDetails, true) == true
+}
+
+# Without a P2 license the existing license warning already explains the gap
+test_P2CoverageGap_NoP2License_OnlyLicenseWarning if {
+    Output := aad.tests with input.conditional_access_policies as [UserRiskPolicy]
+                        with input.service_plans as [ServicePlans[0]]
+                        with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 0}
+
+    ReportDetailStr := concat("", [
+        "**NOTE: Your tenant does not have a Microsoft Entra ID P2 license, which is required for this feature**.",
+        " <a href='#caps'>View all CA policies</a>"
+    ])
+    TestResult("MS.AAD.2.1v2", Output, ReportDetailStr, false) == true
+}
 

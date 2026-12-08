@@ -246,8 +246,11 @@ Guest and external users detected as high risk SHALL be blocked.
 ### License Requirements
 
 - Requires a Microsoft Entra ID P2 license
+- The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected.
 
 ### Implementation
+
+Before enabling the policies in this section, confirm that Microsoft Entra ID P2 licenses are assigned to all users who should be protected, not only to administrators or other specific groups. In the **Microsoft Entra admin center**, go to **Billing** > **Licenses** > **All products**, select each product that includes Microsoft Entra ID P2, and compare the number of assigned licenses with the number of users. Assign licenses to the remaining users directly or by using group-based licensing. ScubaGear reports a warning when fewer enabled member users are assigned a license that includes P2 than there are enabled member users.
 
 ####  MS.AAD.2.1v2 Instructions
 

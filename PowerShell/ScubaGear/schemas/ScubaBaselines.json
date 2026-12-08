@@ -116,7 +116,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {
@@ -177,7 +178,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {
@@ -231,7 +233,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {
@@ -295,7 +298,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {
@@ -359,7 +363,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {
@@ -423,7 +428,8 @@
           }
         ],
         "licenseRequirements": [
-          "Requires a Microsoft Entra ID P2 license"
+          "Requires a Microsoft Entra ID P2 license",
+          "The P2 license must be assigned to every user who should be protected. Users who are not assigned a P2 license are not evaluated by user risk or sign-in risk policies, so the policies in this section can be met while those users remain unprotected."
         ],
         "badges": [
           {

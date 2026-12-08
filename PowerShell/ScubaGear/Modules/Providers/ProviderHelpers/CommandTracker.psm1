@@ -3,6 +3,7 @@ Import-Module -Name $PSScriptRoot/../ExportAADProvider.psm1 -Function Get-Privil
 Import-Module -Name $PSScriptRoot/AADRiskyPermissionsHelper.psm1 -Function Get-ApplicationsWithRiskyPermissions, Get-ServicePrincipalsWithRiskyPermissions, Format-RiskyApplications, Format-RiskyThirdPartyServicePrincipals, Get-ServicePrincipalsWithRiskyDelegatedPermissionClassifications
 Import-Module -Name $PSScriptRoot/AADHybridExchangeHelper.psm1 -Function Get-LegacyExchangeServicePrincipal, Get-DedicatedExchangeHybridApplications
 Import-Module -Name $PSScriptRoot/AADGroupMembershipHelper.psm1 -Function Get-RiskPolicyGroupMembers
+Import-Module -Name $PSScriptRoot/LicenseHelper.psm1 -Function Get-P2LicenseCoverage
 Import-Module -Name $PSScriptRoot/EXORestHelper.psm1 -Function Invoke-EXORestMethod
 Import-Module -Name $PSScriptRoot/PowerPlatformRestHelper.psm1 -Function Get-PowerPlatformTenantSettingsRest, Get-PowerPlatformEnvironmentsRest, Get-PowerPlatformDlpPoliciesRest, Get-PowerPlatformTenantIsolationRest
 Import-Module -Name $PSScriptRoot/TeamsRestHelper.psm1 -Function Get-TeamsMeetingPolicyRest, Get-TeamsTenantFederationConfigurationRest, Get-TeamsClientConfigurationRest, Get-TeamsAppPermissionPolicyRest, Get-TeamsMeetingBroadcastPolicyRest, Get-TeamsM365UnifiedTenantSettingsRest

@@ -174,6 +174,10 @@ InModuleScope -ModuleName ExportAADProvider {
                         return @()
                     })
 
+                    $this.AddMockCommand("Get-P2LicenseCoverage", {
+                        return [pscustomobject]@{ EnabledMemberUsers = 28; P2LicensedEnabledMemberUsers = 12; P2SkuCount = 1 }
+                    })
+
                     $this.AddMockCommand("Get-MgBetaPolicyDefaultAppManagementPolicy", {
                         return [pscustomobject]@{
                             ApplicationRestrictions = @{
@@ -276,6 +280,31 @@ InModuleScope -ModuleName ExportAADProvider {
             $Json = Export-AADProvider
             $Json | Should -Match '"default_app_management_policy":'
             $Json | Should -Match '"app_management_policies":'
+        }
+
+        It "exports the P2 license coverage" {
+            $Json = Export-AADProvider
+            $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+            $ParsedJson.p2_license_coverage.EnabledMemberUsers | Should -Be 28
+            $ParsedJson.p2_license_coverage.P2LicensedEnabledMemberUsers | Should -Be 12
+        }
+
+        It "exports -1 for the P2 license coverage when it could not be read" {
+            $MockCommandTracker.AddMockCommand("Get-P2LicenseCoverage", { throw "Graph failed" })
+
+            try {
+                $Json = Export-AADProvider -WarningAction SilentlyContinue
+                $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+                $ParsedJson.p2_license_coverage.EnabledMemberUsers | Should -Be -1
+                $ParsedJson.p2_license_coverage.P2LicensedEnabledMemberUsers | Should -Be -1
+            }
+            finally {
+                $MockCommandTracker.AddMockCommand("Get-P2LicenseCoverage", {
+                    return [pscustomobject]@{ EnabledMemberUsers = 28; P2LicensedEnabledMemberUsers = 12; P2SkuCount = 1 }
+                })
+            }
         }
 
         It "exports group_members as an empty object when no group membership is read" {

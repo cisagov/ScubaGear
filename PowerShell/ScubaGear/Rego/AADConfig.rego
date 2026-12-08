@@ -17,6 +17,8 @@ import data.utils.aad.AppExclusionsFullyExempt
 import data.utils.aad.AgentExclusionsFullyExempt
 import data.utils.aad.GuestUserExclusionsFullyExempt
 import data.utils.aad.Aad2P2Licenses
+import data.utils.aad.P2LicenseCoverageNote
+import data.utils.aad.ReportDetailsWithP2Coverage
 import data.utils.aad.AgentLicenses
 import data.utils.aad.LicenseDataAvailable
 import data.utils.aad.IsPhishingResistantMFA
@@ -266,6 +268,7 @@ tests contains {
         some ReportDetail in [
             ReportDetailsArrayLicenseWarning(RemediateUserRisk, DescriptionString),
             NearMissReportDetails,
+            P2LicenseCoverageNote,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
         ]
@@ -378,6 +381,7 @@ tests contains {
         some ReportDetail in [
             ReportDetailsArrayLicenseWarning(PasswordlessSignInRiskNames, SignInRiskDescriptionStr),
             NearMissReportDetails,
+            P2LicenseCoverageNote,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
         ]
@@ -710,7 +714,7 @@ tests contains {
     "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
     "ActualValue": PasswordSignInRiskNames,
-    "ReportDetails": PasswordSignInRiskDetails(PasswordSignInRiskNames, UncoveredPasswordIds),
+    "ReportDetails": ReportDetailsWithP2Coverage(PasswordSignInRiskDetails(PasswordSignInRiskNames, UncoveredPasswordIds)),
     "RequirementMet": Status
 } if {
     Conditions := [
@@ -934,6 +938,7 @@ tests contains {
             NearMissReportDetails,
             MFAUncoveredDetails,
             concat(". ", MFACoverageNotes),
+            P2LicenseCoverageNote,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
         ]
@@ -1037,6 +1042,7 @@ tests contains {
         some ReportDetail in [
             ReportDetailsArrayLicenseWarning(BlockGuestUserRisk, DescriptionString),
             NearMissReportDetails,
+            P2LicenseCoverageNote,
             CAPLINK,
             NearMissAnalyzerDetails(NearMissReportDetails)
         ]

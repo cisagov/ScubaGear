@@ -105,6 +105,15 @@ function Export-AADProvider {
         $UserCount = -1
     }
 
+    # The user risk and sign-in risk policies only evaluate users assigned a Microsoft Entra ID P2 license. Count the
+    # enabled member users and how many hold P2 so the Rego can warn when the license does not cover everyone.
+    # A count of -1 means it could not be read and the Rego skips the warning.
+    $P2Coverage = @($Tracker.TryCommand("Get-P2LicenseCoverage", @{"SubscribedSku"=$SubscribedSku}))[0]
+    if ($null -eq $P2Coverage) {
+        $P2Coverage = [PSCustomObject]@{ EnabledMemberUsers = -1; P2LicensedEnabledMemberUsers = -1; P2SkuCount = -1 }
+    }
+    $P2CoverageJson = ConvertTo-Json -InputObject $P2Coverage -Depth 2
+
     # Provides data for policies such as user consent and guest user access.
     $AuthZPolicies = ConvertTo-Json @($Tracker.TryCommand("Get-MgBetaPolicyAuthorizationPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
 
@@ -359,6 +368,7 @@ function Export-AADProvider {
     "license_information": $LicenseInfo,
     "license_state": $LicenseState,
     "total_user_count": $UserCount,
+    "p2_license_coverage": $P2CoverageJson,
     "risky_applications": $AggregateRiskyApps,
     "risky_third_party_service_principals": $RiskyThirdPartySPs,
     "severity_score_weights": $SeverityScoreWeights,
