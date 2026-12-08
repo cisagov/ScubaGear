@@ -549,3 +549,31 @@ tests contains {
     Status := count(AuditDisabled) == 0
 }
 #--
+
+#############
+# MS.EXO.14 #
+#############
+
+#
+# MS.EXO.14.1v3
+#--
+
+# Loop for organization config. If RejectDirectSend is not true
+# (including when the property is missing), save the config name
+# in the DirectSendAllowed array.
+DirectSendAllowed contains OrgConfig.Name if {
+    some OrgConfig in input.org_config
+    object.get(OrgConfig, "RejectDirectSend", false) != true
+}
+
+tests contains {
+    "PolicyId": "MS.EXO.14.1v3",
+    "Criticality": "Shall",
+    "Commandlet": ["Get-OrganizationConfig"],
+    "ActualValue": input.org_config,
+    "ReportDetails": ReportDetailsBoolean(Status),
+    "RequirementMet": Status
+} if {
+    Status := count(DirectSendAllowed) == 0
+}
+#--

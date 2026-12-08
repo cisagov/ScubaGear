@@ -1168,6 +1168,30 @@
           ]
         },
         "notes": "SMTP AUTH is a legacy protocol that should be disabled to improve security"
+      },
+      {
+        "id": "MS.EXO.14.1v3",
+        "name": "Direct Send submissions SHALL be rejected.",
+        "exclusionField": "none",
+        "apiPermissionRef": "Get-OrganizationConfig",
+        "validationLogic": {
+          "type": "exchangeOrganizationConfig",
+          "requiresPolicy": true,
+          "policyMustExist": true,
+          "requirements": {
+            "RejectDirectSend": true
+          }
+        },
+        "buildInstructions": {
+          "description": "Reject Direct Send submissions for the organization",
+          "manualConfiguration": true,
+          "configurationSteps": [
+            "Identify devices and applications that rely on Direct Send and move them to an authenticated submission method or an inbound connector",
+            "Connect to Exchange Online PowerShell",
+            "Run: Set-OrganizationConfig -RejectDirectSend $true"
+          ]
+        },
+        "notes": "RejectDirectSend can only be changed with Exchange Online PowerShell. The setting is not yet available in GCC High and DoD tenants."
       }
     ],
     "securitysuite": [

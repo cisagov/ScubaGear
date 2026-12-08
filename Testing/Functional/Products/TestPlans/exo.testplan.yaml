@@ -386,3 +386,27 @@ TestPlan:
                     AuditDisabled: false
         Postconditions: []
         ExpectedResult: true
+
+  - PolicyId: MS.EXO.14.1v3
+    TestDriver: ScubaCached
+    Tests:
+      - TestDescription: MS.EXO.14.1v3 Non-Compliant case - Direct Send is not rejected
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                org_config:
+                  - Name: "Default"
+                    RejectDirectSend: false
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.EXO.14.1v3 Compliant case - Direct Send is rejected
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              Updates:
+                org_config:
+                  - Name: "Default"
+                    RejectDirectSend: true
+        Postconditions: []
+        ExpectedResult: true

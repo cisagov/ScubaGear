@@ -3062,6 +3062,65 @@
             "color": "5E9732"
           }
         ]
+      },
+      {
+        "id": "MS.EXO.14.1v3",
+        "name": "Direct Send submissions SHALL be rejected.",
+        "policySection": "Direct Send",
+        "sectionDescription": "Direct Send allows devices and applications to send email to internal\nExchange Online recipients using unauthenticated Simple Mail Transfer Protocol (SMTP)\nover port 25 directly to the organization's Exchange Online MX endpoint.\nBecause Direct Send does not use SMTP AUTH, disabling SMTP AUTH for the\norganization via MS.EXO.5.1v1 does not disable Direct Send. Direct Send\nmessages are still subject to anti-spam filtering. However, Direct Send poses\nsignificant security risks, including unauthenticated email delivery,\nphishing and spoofing risks, and a lack of visibility and control. Although\nsome of these risks can be mitigated with properly configured Sender Policy\nFramework (SPF), Domain-based Message Authentication, Reporting, and\nConformance (DMARC), and DomainKeys Identified Mail (DKIM), Direct Send\nsubmissions are rejected to eliminate this unauthenticated path.",
+        "exclusionField": "none",
+        "omissionField": "Omissions",
+        "annotationField": "Annotations",
+        "rationale": "Direct Send allows unauthenticated email to be delivered to internal recipients. Adversaries can abuse it to send spoofed or phishing messages that appear to originate from within the organization. Rejecting Direct Send submissions removes this unauthenticated delivery path and requires devices and applications to use authenticated submission methods or connectors.",
+                "notes": [
+                  "This policy is not applicable to Government Community Cloud (GCC) High and Department of Defense (DoD) tenants, where the `RejectDirectSend` setting is not yet available."
+                ],
+        "criticality": "SHALL",
+        "lastModified": "December 2026",
+        "implementation": "Before enabling this setting, identify devices and applications (for example,\nprinters, scanners, and line-of-business applications) that rely on Direct Send\nand move them to an authenticated submission method or an inbound connector.\n\nTo check the current Direct Send setting for your organization via PowerShell:\n\n1.  Connect to the Exchange Online PowerShell.\n\n2.  Run the following command:\n\n    `Get-OrganizationConfig | Format-List RejectDirectSend`\n\n3.  A `RejectDirectSend : True` result indicates Direct Send submissions are rejected.\n\nTo reject Direct Send submissions for your organization via PowerShell:\n\n1.  Connect to the Exchange Online PowerShell.\n\n2.  Run the following command:\n\n    `Set-OrganizationConfig -RejectDirectSend $true`",
+        "mitreMapping": [
+          {
+            "Name": "T1566: Phishing",
+            "Url": "https://attack.mitre.org/techniques/T1566/"
+          },
+          {
+            "Name": "T1566.001: Spearphishing Attachment",
+            "Url": "https://attack.mitre.org/techniques/T1566/001/"
+          },
+          {
+            "Name": "T1672: Email Spoofing",
+            "Url": "https://attack.mitre.org/techniques/T1672/"
+          }
+        ],
+        "resources": [
+          {
+            "Name": "Introducing more control over Direct Send in Exchange Online \\| Microsoft\n  Community Hub",
+            "Url": "https://techcommunity.microsoft.com/blog/exchange/introducing-more-control-over-direct-send-in-exchange-online/4408790"
+          },
+          {
+            "Name": "How to set up a multifunction device or application to send email using\n  Microsoft 365 or Office 365 \\| Microsoft\n  Learn",
+            "Url": "https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365"
+          },
+          {
+            "Name": "Set-OrganizationConfig \\| Microsoft\n  Learn",
+            "Url": "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/set-organizationconfig"
+          }
+        ],
+        "licenseRequirements": [
+          "N/A"
+        ],
+        "badges": [
+          {
+            "label": "BOD 25-01 Requirement",
+            "linkUrl": "https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services",
+            "color": "C41230"
+          },
+          {
+            "label": "Automated Check",
+            "linkUrl": "#key-terminology",
+            "color": "5E9732"
+          }
+        ]
       }
     ],
     "powerbi": [

@@ -664,5 +664,80 @@ To enable mailbox auditing by default for your organization via PowerShell:
 
     `Set-OrganizationConfig –AuditDisabled $false`
 
+## 14. Direct Send
+
+Direct Send allows devices and applications to send email to internal
+Exchange Online recipients using unauthenticated Simple Mail Transfer Protocol (SMTP)
+over port 25 directly to the organization's Exchange Online MX endpoint.
+Because Direct Send does not use SMTP AUTH, disabling SMTP AUTH for the
+organization via MS.EXO.5.1v1 does not disable Direct Send. Direct Send
+messages are still subject to anti-spam filtering. However, Direct Send poses
+significant security risks, including unauthenticated email delivery,
+phishing and spoofing risks, and a lack of visibility and control. Although
+some of these risks can be mitigated with properly configured Sender Policy
+Framework (SPF), Domain-based Message Authentication, Reporting, and
+Conformance (DMARC), and DomainKeys Identified Mail (DKIM), Direct Send
+submissions are rejected to eliminate this unauthenticated path.
+
+### Policies
+
+#### MS.EXO.14.1v3
+Direct Send submissions SHALL be rejected.
+
+[![BOD 25-01 Requirement](https://img.shields.io/badge/BOD_25--01_Requirement-C41230)](https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services)
+[![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
+
+<!--Policy: MS.EXO.14.1v3; Criticality: SHALL -->
+- _Rationale:_ Direct Send allows unauthenticated email to be delivered to internal recipients. Adversaries can abuse it to send spoofed or phishing messages that appear to originate from within the organization. Rejecting Direct Send submissions removes this unauthenticated delivery path and requires devices and applications to use authenticated submission methods or connectors.
+- _Last modified:_ December 2026
+- _Note:_ This policy is not applicable to Government Community Cloud (GCC) High and Department of Defense (DoD) tenants, where the `RejectDirectSend` setting is not yet available.
+- _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SC-7
+- _MITRE ATT&CK TTP Mapping:_
+  - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
+    - [T1566.001: Spearphishing Attachment](https://attack.mitre.org/techniques/T1566/001/)
+  - [T1672: Email Spoofing](https://attack.mitre.org/techniques/T1672/)
+
+### Resources
+
+- [Introducing more control over Direct Send in Exchange Online \| Microsoft
+  Community Hub](https://techcommunity.microsoft.com/blog/exchange/introducing-more-control-over-direct-send-in-exchange-online/4408790)
+
+- [How to set up a multifunction device or application to send email using
+  Microsoft 365 or Office 365 \| Microsoft
+  Learn](https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365)
+
+- [Set-OrganizationConfig \| Microsoft
+  Learn](https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/set-organizationconfig)
+
+### License Requirements
+
+- N/A
+
+### Implementation
+
+#### MS.EXO.14.1v3 Instructions
+
+Before enabling this setting, identify devices and applications (for example,
+printers, scanners, and line-of-business applications) that rely on Direct Send
+and move them to an authenticated submission method or an inbound connector.
+
+To check the current Direct Send setting for your organization via PowerShell:
+
+1.  Connect to the Exchange Online PowerShell.
+
+2.  Run the following command:
+
+    `Get-OrganizationConfig | Format-List RejectDirectSend`
+
+3.  A `RejectDirectSend : True` result indicates Direct Send submissions are rejected.
+
+To reject Direct Send submissions for your organization via PowerShell:
+
+1.  Connect to the Exchange Online PowerShell.
+
+2.  Run the following command:
+
+    `Set-OrganizationConfig -RejectDirectSend $true`
+
 
 **`TLP:CLEAR`**
