@@ -270,7 +270,7 @@ InModuleScope ServicePrincipal {
             $script:PowerBITestGroups = @()
             $script:PowerBISelectionReadCount = 0
             Mock -CommandName Invoke-GraphDirectly -MockWith {
-                param($Commandlet, $Uri, $Method, $Body)
+                param($Commandlet, $Uri, $Method)
                 if ($Commandlet -eq 'Get-MgBetaGroup') {
                     return [PSCustomObject]@{ Value = @([PSCustomObject]@{
                         Id = $script:PowerBITestGroupId
@@ -1146,7 +1146,7 @@ InModuleScope ServicePrincipal {
             Mock -CommandName Read-Host -MockWith { '3' }
             Mock -CommandName Invoke-ScubaRestMethod -MockWith {}
 
-            $Output = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
+            $null = Add-PowerBIAppRegistration -AppID $script:PowerBITestAppId `
                 -ServicePrincipalID $script:PowerBITestSpId -TenantId 'tenant-id' `
                 -M365Environment commercial -Confirm:$false
 
