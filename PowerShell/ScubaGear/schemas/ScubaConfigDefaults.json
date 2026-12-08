@@ -39,7 +39,8 @@
     "NumberOfUUIDCharactersToTruncate": 18,
     "OPAVersion": "1.23.0",
     "PreferredDnsResolvers": [],
-    "SkipDoH": false
+    "SkipDoH": false,
+    "PowerBISecurityGroupName": "ScubaGear PowerBI Service Principals"
   },
   "minRequired": [
     "OrgName",
