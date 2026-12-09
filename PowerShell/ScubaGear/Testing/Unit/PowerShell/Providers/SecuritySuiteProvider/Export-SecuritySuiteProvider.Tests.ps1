@@ -2,15 +2,14 @@
  # SecuritySuite provider uses EXO Admin API calls directly.
 #>
 
+using module '..\..\..\..\..\Modules\ScubaConfig\ScubaConfig.psm1'
+
 $ProviderPath = '../../../../../Modules/Providers'
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "$($ProviderPath)/ExportSecuritySuiteProvider.psm1") -Function Export-SecuritySuiteProvider -Force
 
 InModuleScope -ModuleName ExportSecuritySuiteProvider {
     Describe -Tag 'ExportSecuritySuiteProvider' -Name 'Export-SecuritySuiteProvider' -ForEach @(
-        'commercial',
-        'gcc',
-        'gcchigh',
-        'dod'
+        [ScubaConfig]::GetSupportedEnvironments()
     ) {
         BeforeAll {
             class MockCommandTracker {
