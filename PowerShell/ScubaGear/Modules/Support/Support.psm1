@@ -802,8 +802,9 @@ function Install-ScubaModule {
     .DESCRIPTION
         Shared internal helper used by Install-ScubaDependencies and Reset-ScubaGearDependencies
         to install (or update to) an acceptable version of a dependency module. PSGallery is
-        used when it has a match. Otherwise the module is installed from the registered
-        repository that has the highest acceptable version.
+        tried first when it is registered and has a match. A failed download, including a
+        corporate block of the public gallery, does not stop the install: the next registered
+        repository that has an acceptable version is tried until one succeeds.
 
     .PARAMETER ModuleName
         The name of the module to install.
@@ -837,18 +838,58 @@ function Install-ScubaModule {
         [string]$Scope = 'CurrentUser'
     )
 
-    $Source = Find-ScubaAcceptableModule -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion
-    if (-not $Source -or [string]::IsNullOrWhiteSpace([string]$Source.Repository)) {
+    $Candidates = @(Get-ScubaAcceptableModuleCandidates -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion)
+    if ($Candidates.Count -eq 0) {
         throw "Could not find ${ModuleName} ${MinimumVersion} through ${MaximumVersion} in any registered PowerShell repository."
     }
 
-    Install-Module -Name $ModuleName `
-        -MinimumVersion $MinimumVersion `
-        -MaximumVersion $MaximumVersion `
-        -Repository $Source.Repository `
-        -Scope $Scope `
-        -Force `
-        -AllowClobber
+    $Attempt = 0
+    foreach ($Source in $Candidates) {
+        $Attempt++
+        $RepositoryName = [string]$Source.Repository
+        $TargetVersion = [version]$Source.Version
+        if ($Attempt -gt 1) {
+            Write-Information -MessageData "Trying ${ModuleName} ${TargetVersion} from ${RepositoryName}."
+        }
+
+        $InstallError = $null
+        try {
+            # ErrorAction Stop turns a failed gallery download into an error this loop can catch.
+            # PowerShellGet still sometimes returns after writing that error, so the version
+            # check below is what decides whether the package actually landed.
+            Install-Module -Name $ModuleName `
+                -MinimumVersion $MinimumVersion `
+                -MaximumVersion $MaximumVersion `
+                -Repository $RepositoryName `
+                -Scope $Scope `
+                -Force `
+                -AllowClobber `
+                -ErrorAction Stop
+        }
+        catch {
+            $InstallError = $_.Exception.Message
+        }
+
+        $Installed = @(Get-Module -ListAvailable -Name $ModuleName |
+            Where-Object { $_.Version -ge $TargetVersion -and $_.Version -le $MaximumVersion } |
+            Sort-Object Version -Descending)
+        if (-not $InstallError -and $Installed.Count -gt 0) {
+            return [PSCustomObject]@{
+                Name       = $ModuleName
+                Version    = $Installed[0].Version
+                Repository = $RepositoryName
+            }
+        }
+
+        if ($InstallError) {
+            Write-Warning "Could not install ${ModuleName} ${TargetVersion} from ${RepositoryName}: ${InstallError}"
+        }
+        else {
+            Write-Warning "Could not install ${ModuleName} ${TargetVersion} from ${RepositoryName}. The package did not download."
+        }
+    }
+
+    throw "Could not install ${ModuleName} ${MinimumVersion} through ${MaximumVersion} from any registered PowerShell repository."
 }
 
 function Remove-ScubaModuleVersion {
@@ -941,16 +982,44 @@ function Get-ScubaPSRepository {
     }
 }
 
-function Find-ScubaAcceptableModule {
+function Get-ScubaRepositoryInstallOrder {
     <#
     .SYNOPSIS
-        Finds the module version ScubaGear should install from a registered repository.
+        Returns registered repository names, with PSGallery first when it is registered.
 
     .DESCRIPTION
-        Find-Module is asked for every registered repository, not only PSGallery.
-        It returns one object per repository, so those results are reduced to one
-        choice: the highest acceptable version. An equal version in PSGallery wins
-        the tie. Otherwise the repository name decides.
+        Install attempts use this order. PSGallery stays the preferred source. Every
+        other registered repository follows, by name, so a failed gallery download
+        has a stable fallback.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $Names = @(@(Get-ScubaPSRepository) |
+        ForEach-Object { [string]$_.Name } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+
+    $Ordered = @()
+    if ($Names -contains 'PSGallery') {
+        $Ordered += 'PSGallery'
+    }
+    foreach ($Name in @($Names | Where-Object { $_ -ne 'PSGallery' } | Sort-Object)) {
+        $Ordered += $Name
+    }
+
+    return $Ordered
+}
+
+function Get-ScubaAcceptableModuleCandidates {
+    <#
+    .SYNOPSIS
+        Finds an acceptable module version in each registered repository.
+
+    .DESCRIPTION
+        Each repository is queried on its own. A failure from PSGallery, such as a
+        corporate block of the public gallery, does not hide a match in another
+        repository. Results stay in install order: PSGallery first, then the other
+        repositories by name. Each repository contributes its highest acceptable version.
     #>
     [CmdletBinding()]
     param(
@@ -965,28 +1034,61 @@ function Find-ScubaAcceptableModule {
         [version]$MaximumVersion
     )
 
-    $FindParams = @{
-        Name           = $ModuleName
-        MinimumVersion = $MinimumVersion
-        MaximumVersion = $MaximumVersion
-        ErrorAction    = 'Stop'
+    $Candidates = @()
+    foreach ($RepositoryName in @(Get-ScubaRepositoryInstallOrder)) {
+        $Found = @()
+        try {
+            $Found = @(Find-Module -Name $ModuleName -Repository $RepositoryName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion -ErrorAction Stop |
+                Where-Object { $null -ne $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.Version) })
+        }
+        catch {
+            Write-Debug "Could not find ${ModuleName} in ${RepositoryName}: $($_.Exception.Message)"
+            continue
+        }
+
+        $Best = $Found |
+            Sort-Object -Property @{ Expression = { [version]$_.Version }; Descending = $true } |
+            Select-Object -First 1
+        if (-not $Best) {
+            continue
+        }
+
+        $Candidates += [PSCustomObject]@{
+            Name       = $ModuleName
+            Version    = [string]$Best.Version
+            Repository = $RepositoryName
+        }
     }
 
-    $Found = @()
-    try {
-        $Found = @(Find-Module @FindParams | Where-Object { $null -ne $_ })
-    }
-    catch {
-        Write-Debug "Registered repositories did not return ${ModuleName}: $($_.Exception.Message)"
-    }
+    return $Candidates
+}
 
-    return $Found |
-        Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.Version) } |
-        Sort-Object -Property @(
-            @{ Expression = { [version]$_.Version }; Descending = $true }
-            @{ Expression = { if ($_.Repository -eq 'PSGallery') { 0 } else { 1 } } }
-            @{ Expression = { [string]$_.Repository } }
-        ) |
+function Find-ScubaAcceptableModule {
+    <#
+    .SYNOPSIS
+        Finds the module version ScubaGear should try to install first.
+
+    .DESCRIPTION
+        Returns the first candidate from Get-ScubaAcceptableModuleCandidates.
+        That is the PSGallery match when PSGallery is registered and has one.
+        Otherwise it is the first remaining repository, by name, that has an
+        acceptable version. Install-ScubaModule walks the full candidate list
+        when that first download fails.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ModuleName,
+
+        [Parameter(Mandatory = $true)]
+        [version]$MinimumVersion,
+
+        [Parameter(Mandatory = $true)]
+        [version]$MaximumVersion
+    )
+
+    return @(Get-ScubaAcceptableModuleCandidates -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion) |
         Select-Object -First 1
 }
 
@@ -996,8 +1098,8 @@ function Get-ScubaLatestAcceptableModuleVersion {
         Returns the newest acceptable published version of a ScubaGear dependency.
 
     .DESCRIPTION
-        Uses Find-ScubaAcceptableModule so a missing PSGallery does not hide a
-        match in another registered repository.
+        Uses every registered repository. The highest acceptable version wins,
+        including a version that is only published outside PSGallery.
     #>
     [CmdletBinding()]
     param(
@@ -1012,7 +1114,9 @@ function Get-ScubaLatestAcceptableModuleVersion {
         [version]$MaximumVersion
     )
 
-    $Latest = Find-ScubaAcceptableModule -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion
+    $Latest = @(Get-ScubaAcceptableModuleCandidates -ModuleName $ModuleName -MinimumVersion $MinimumVersion -MaximumVersion $MaximumVersion) |
+        Sort-Object -Property @{ Expression = { [version]$_.Version }; Descending = $true } |
+        Select-Object -First 1
 
     if (-not $Latest) {
         throw "Could not determine the latest acceptable version for ${ModuleName}."
@@ -1234,9 +1338,14 @@ function Install-ScubaDependencies {
 
                         if ($Force) {
                             Write-Information -MessageData "Force reinstalling ${ModuleName}."
-                            Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
-                            $MaxInstalledVersion = (Get-Module -ListAvailable -Name $ModuleName | Sort-Object Version -Descending | Select-Object Version -First 1).Version
-                            Write-Information -MessageData "Re-installed ${ModuleName} to version ${MaxInstalledVersion}."
+                            try {
+                                $Reinstalled = Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                            }
+                            catch {
+                                Write-Warning "Could not reinstall ${ModuleName}: $($_.Exception.Message)"
+                                continue
+                            }
+                            Write-Information -MessageData "Re-installed ${ModuleName} to version $($Reinstalled.Version) from $($Reinstalled.Repository)."
                         }
                     }
                 }
@@ -1247,7 +1356,7 @@ function Install-ScubaDependencies {
                     else {
                         Write-Information -MessageData "Updating ${ModuleName} from ${BestInstalledVersion} to ${LatestAcceptableVersion}."
                         try {
-                            Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                            $Updated = Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
                         }
                         catch {
                             Write-Warning "Could not update ${ModuleName} from ${BestInstalledVersion} to ${LatestAcceptableVersion}: $($_.Exception.Message)"
@@ -1255,7 +1364,7 @@ function Install-ScubaDependencies {
                         }
                         $MaxInstalledVersion = (Get-Module -ListAvailable -Name $ModuleName | Sort-Object Version -Descending | Select-Object Version -First 1).Version
                         if ($MaxInstalledVersion -gt $BestInstalledVersion) {
-                            Write-Information -MessageData "Updated ${ModuleName} to ${MaxInstalledVersion}."
+                            Write-Information -MessageData "Updated ${ModuleName} to ${MaxInstalledVersion} from $($Updated.Repository)."
                         }
                         else {
                             Write-Warning "${ModuleName} is still ${MaxInstalledVersion}. It was not updated to ${LatestAcceptableVersion}."
@@ -1268,12 +1377,24 @@ function Install-ScubaDependencies {
                 $MinVersion = $Module.ModuleVersion
                 $MaxVersion = $Module.MaximumVersion
                 Write-Information -MessageData "${ModuleName}: ${HighestInstalledVersion} is outside acceptable range (${MinVersion} - ${MaxVersion}). Installing acceptable version."
-                Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                try {
+                    $Installed = Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                }
+                catch {
+                    Write-Warning $_.Exception.Message
+                    continue
+                }
 
                 # After installing, check for the new installed version
                 $PostInstallStatus = Get-ScubaModuleDependencyStatus -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion
                 $InstalledVersion = $PostInstallStatus.BestVersionToKeep
-                Write-Information -MessageData "Installed ${ModuleName} ${InstalledVersion}."
+                if ($InstalledVersion) {
+                    Write-Information -MessageData "Installed ${ModuleName} ${InstalledVersion} from $($Installed.Repository)."
+                }
+                else {
+                    Write-Warning "${ModuleName} was not installed."
+                    continue
+                }
 
                 # Check if versions above maximum still exist
                 if ($PostInstallStatus.VersionsAboveMaximum.Count -gt 0) {
@@ -1291,9 +1412,19 @@ function Install-ScubaDependencies {
             }
         }
         else {
-            Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
-            $MaxInstalledVersion = (Get-ScubaModuleDependencyStatus -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion).HighestVersion
-            Write-Information -MessageData "Installed the latest acceptable version of ${ModuleName}: ${MaxInstalledVersion}."
+            try {
+                $Installed = Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+            }
+            catch {
+                Write-Warning $_.Exception.Message
+                continue
+            }
+            if ($Installed -and $Installed.Version) {
+                Write-Information -MessageData "Installed the latest acceptable version of ${ModuleName}: $($Installed.Version) from $($Installed.Repository)."
+            }
+            else {
+                Write-Warning "${ModuleName} was not installed."
+            }
         }
     }
 
@@ -3139,7 +3270,7 @@ function Reset-ScubaGearDependencies {
         foreach ($module in $result.ModulesToInstall) {
             if ($PSCmdlet.ShouldProcess($module.Name, "Install module")) {
                 try {
-                    Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
+                    $null = Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
                     $result.ActionsPerformed += "[OK] Installed $($module.Name)"
                     $result.ActionsCompleted++
                 }
@@ -3155,7 +3286,7 @@ function Reset-ScubaGearDependencies {
         foreach ($module in $result.ModulesToReinstall) {
             if ($PSCmdlet.ShouldProcess($module.Name, "Reinstall module")) {
                 try {
-                    Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
+                    $null = Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
 
                     # The reinstall can pull a newer in-range version, leaving the previous one
                     # behind, so re-evaluate and drop anything that is no longer the best version.
@@ -3194,7 +3325,7 @@ function Reset-ScubaGearDependencies {
                         }
                     }
 
-                    Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
+                    $null = Install-ScubaModule -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion -Scope $Scope
 
                     $postStatus = Get-ScubaModuleDependencyStatus -ModuleName $module.Name -MinimumVersion $module.MinimumVersion -MaximumVersion $module.MaximumVersion
                     $cleanedVersions = @()
