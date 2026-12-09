@@ -379,6 +379,247 @@ InModuleScope 'Support' {
             }
         }
 
+        Context "Get-ScubaLatestAcceptableModuleVersion" {
+            BeforeEach {
+                Mock Get-PSRepository {
+                    return @(
+                        [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                        [PSCustomObject]@{ Name = 'PrivateGallery'; InstallationPolicy = 'Trusted' }
+                    )
+                }
+            }
+
+            It "Should use the highest version when several repositories return the module" {
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return @(
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.5'; Repository = 'PSGallery' }
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PSGallery' }
+                    )
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PrivateGallery' } { throw 'No match was found.' }
+
+                $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $version | Should -Be ([version]'0.4.12')
+            }
+
+            It "Should choose the highest version when more than one repository has the module" {
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PrivateGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PrivateGallery' }
+                }
+
+                $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $version | Should -Be ([version]'0.4.12')
+                Should -Invoke Find-Module -Times 1 -ParameterFilter { $Repository -eq 'PSGallery' }
+                Should -Invoke Find-Module -Times 1 -ParameterFilter { $Repository -eq 'PrivateGallery' }
+            }
+
+            It "Should choose PSGallery when two repositories publish the same version" {
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PrivateGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PrivateGallery' }
+                }
+
+                $chosen = Find-ScubaAcceptableModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $chosen.Repository | Should -Be 'PSGallery'
+                $chosen.Version | Should -Be '0.4.7'
+            }
+
+            It "Should not query PSGallery when that repository is not registered" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{ Name = 'InternalRepo'; InstallationPolicy = 'Trusted' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'PSGallery should not be queried.' }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'InternalRepo' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'InternalRepo' }
+                }
+
+                $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $version | Should -Be ([version]'0.4.12')
+                Should -Invoke Find-Module -Times 0 -ParameterFilter { $Repository -eq 'PSGallery' }
+            }
+        }
+
+        Context "Set-ScubaPSGalleryTrust" {
+            BeforeEach {
+                # Mock the thin wrapper instead of Set-PSRepository. PowerShellGet's
+                # Set-PSRepository dynamic parameter binder validates Location and
+                # throws under Pester even when Set-PSRepository itself is mocked.
+                Mock Set-ScubaPSRepository { }
+            }
+
+            It "Should not update trust when PSGallery is already Trusted" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{
+                        Name               = 'PSGallery'
+                        InstallationPolicy = 'Trusted'
+                        Trusted            = $true
+                    }
+                }
+
+                Set-ScubaPSGalleryTrust
+
+                Should -Invoke Set-ScubaPSRepository -Times 0
+            }
+
+            It "Should trust PSGallery when its installation policy is not Trusted" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{
+                        Name               = 'PSGallery'
+                        InstallationPolicy = 'Untrusted'
+                        Trusted            = $false
+                    }
+                }
+
+                Set-ScubaPSGalleryTrust
+
+                Should -Invoke Set-ScubaPSRepository -Times 1 -ParameterFilter {
+                    $Name -eq 'PSGallery' -and $InstallationPolicy -eq 'Trusted'
+                }
+            }
+
+            It "Should not change trust when DoNotAutoTrustRepository is set" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{
+                        Name               = 'PSGallery'
+                        InstallationPolicy = 'Untrusted'
+                        Trusted            = $false
+                    }
+                }
+
+                Set-ScubaPSGalleryTrust -DoNotAutoTrustRepository
+
+                Should -Invoke Set-ScubaPSRepository -Times 0
+            }
+
+            It "Should continue when PSGallery is not registered" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{
+                        Name               = 'InternalRepo'
+                        InstallationPolicy = 'Trusted'
+                        Trusted            = $true
+                    }
+                }
+
+                { Set-ScubaPSGalleryTrust } | Should -Not -Throw
+                Should -Invoke Set-ScubaPSRepository -Times 0
+            }
+        }
+
+        Context "Install-ScubaModule" {
+            BeforeEach {
+                Mock Get-Module -ParameterFilter { $ListAvailable -and $Name -eq 'powershell-yaml' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = [version]'0.4.12' }
+                }
+            }
+
+            It "Should install from a registered repository when PSGallery is not available" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{ Name = 'InternalRepo'; InstallationPolicy = 'Trusted' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'Unable to find repository PSGallery.' }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'InternalRepo' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'InternalRepo' }
+                }
+                Mock Install-Module { }
+                Mock Get-Module -ParameterFilter { $ListAvailable -and $Name -eq 'powershell-yaml' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = [version]'0.4.7' }
+                }
+
+                $installed = Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                $installed.Repository | Should -Be 'InternalRepo'
+                Should -Invoke Install-Module -Times 1 -ParameterFilter {
+                    $Name -eq 'powershell-yaml' -and $Repository -eq 'InternalRepo'
+                }
+                Should -Invoke Find-Module -Times 0 -ParameterFilter { $Repository -eq 'PSGallery' }
+            }
+
+            It "Should install from PSGallery when that download succeeds" {
+                Mock Get-PSRepository {
+                    return @(
+                        [PSCustomObject]@{ Name = 'azure-powershell'; InstallationPolicy = 'Trusted' }
+                        [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                    )
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PSGallery' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'azure-powershell' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'azure-powershell' }
+                }
+                Mock Install-Module { }
+
+                $installed = Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                $installed.Repository | Should -Be 'PSGallery'
+                Should -Invoke Install-Module -Times 1 -ParameterFilter { $Repository -eq 'PSGallery' }
+                Should -Invoke Install-Module -Times 0 -ParameterFilter { $Repository -eq 'azure-powershell' }
+            }
+
+            It "Should try the next repository when the PSGallery download fails" {
+                Mock Get-PSRepository {
+                    return @(
+                        [PSCustomObject]@{ Name = 'azure-powershell'; InstallationPolicy = 'Trusted' }
+                        [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                    )
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PSGallery' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'azure-powershell' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'azure-powershell' }
+                }
+                Mock Install-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    throw "Package 'powershell-yaml' failed to download."
+                }
+                Mock Install-Module -ParameterFilter { $Repository -eq 'azure-powershell' } { }
+
+                $installed = Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                $installed.Repository | Should -Be 'azure-powershell'
+                $installed.Version | Should -Be ([version]'0.4.12')
+                Should -Invoke Install-Module -Times 1 -ParameterFilter { $Repository -eq 'PSGallery' }
+                Should -Invoke Install-Module -Times 1 -ParameterFilter { $Repository -eq 'azure-powershell' }
+            }
+
+            It "Should try the next repository when PSGallery returns without installing the module" {
+                $script:YamlDownloaded = $false
+                Mock Get-PSRepository {
+                    return @(
+                        [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                        [PSCustomObject]@{ Name = 'azure-powershell'; InstallationPolicy = 'Trusted' }
+                    )
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PSGallery' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'azure-powershell' } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'azure-powershell' }
+                }
+                Mock Install-Module -ParameterFilter { $Repository -eq 'PSGallery' } { }
+                Mock Install-Module -ParameterFilter { $Repository -eq 'azure-powershell' } { $script:YamlDownloaded = $true }
+                Mock Get-Module -ParameterFilter { $ListAvailable -and $Name -eq 'powershell-yaml' } {
+                    if (-not $script:YamlDownloaded) { return }
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = [version]'0.4.12' }
+                }
+
+                $installed = Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
+
+                $installed.Repository | Should -Be 'azure-powershell'
+                Should -Invoke Install-Module -Times 1 -ParameterFilter { $Repository -eq 'PSGallery' }
+                Should -Invoke Install-Module -Times 1 -ParameterFilter { $Repository -eq 'azure-powershell' }
+            }
+        }
+
         Context "Install-ScubaDependencies alias" {
             It "Should expose Install-ScubaDependencies as a function" {
                 Get-Command -Name 'Install-ScubaDependencies' -CommandType Function | Should -Not -BeNullOrEmpty
