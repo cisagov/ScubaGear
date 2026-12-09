@@ -920,17 +920,37 @@ function Remove-ScubaModuleVersion {
     return $outcome
 }
 
+function Get-ScubaPSRepository {
+    <#
+    .SYNOPSIS
+        Returns the registered PowerShell repositories, or an empty list.
+
+    .DESCRIPTION
+        Get-PSRepository -Name PSGallery throws when that repository is not
+        registered. Listing every repository and filtering avoids that error.
+    #>
+    [CmdletBinding()]
+    param()
+
+    try {
+        return @(Get-PSRepository -ErrorAction Stop)
+    }
+    catch {
+        Write-Debug "Could not read PowerShell repositories: $($_.Exception.Message)"
+        return @()
+    }
+}
+
 function Find-ScubaAcceptableModule {
     <#
     .SYNOPSIS
         Finds the module version ScubaGear should install from a registered repository.
 
     .DESCRIPTION
-        PSGallery is preferred when it is registered and has an acceptable version.
-        When PSGallery is missing or has no match, every registered repository is
-        searched and the highest acceptable version is returned. Find-Module returns
-        one object per repository when -Repository is omitted, so callers must not
-        cast that array's Version property directly.
+        Find-Module is asked for every registered repository, not only PSGallery.
+        It returns one object per repository, so those results are reduced to one
+        choice: the highest acceptable version. An equal version in PSGallery wins
+        the tie. Otherwise the repository name decides.
     #>
     [CmdletBinding()]
     param(
@@ -954,24 +974,19 @@ function Find-ScubaAcceptableModule {
 
     $Found = @()
     try {
-        $Found = @(Find-Module @FindParams -Repository PSGallery | Where-Object { $null -ne $_ })
+        $Found = @(Find-Module @FindParams | Where-Object { $null -ne $_ })
     }
     catch {
-        Write-Debug "PSGallery did not return ${ModuleName}: $($_.Exception.Message)"
-    }
-
-    if ($Found.Count -eq 0) {
-        try {
-            $Found = @(Find-Module @FindParams | Where-Object { $null -ne $_ })
-        }
-        catch {
-            Write-Debug "Registered repositories did not return ${ModuleName}: $($_.Exception.Message)"
-        }
+        Write-Debug "Registered repositories did not return ${ModuleName}: $($_.Exception.Message)"
     }
 
     return $Found |
         Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.Version) } |
-        Sort-Object -Property @{ Expression = { [version]$_.Version } } -Descending |
+        Sort-Object -Property @(
+            @{ Expression = { [version]$_.Version }; Descending = $true }
+            @{ Expression = { if ($_.Repository -eq 'PSGallery') { 0 } else { 1 } } }
+            @{ Expression = { [string]$_.Repository } }
+        ) |
         Select-Object -First 1
 }
 
@@ -1028,7 +1043,7 @@ function Set-ScubaPSRepository {
         $InstallationPolicy
     )
 
-    Set-PSRepository -Name $Name -InstallationPolicy $InstallationPolicy
+    Set-PSRepository -Name $Name -InstallationPolicy $InstallationPolicy -ErrorAction Stop
 }
 
 function Set-ScubaPSGalleryTrust {
@@ -1051,15 +1066,9 @@ function Set-ScubaPSGalleryTrust {
         $DoNotAutoTrustRepository
     )
 
-    $Gallery = $null
-    try {
-        $Gallery = @(Get-PSRepository -ErrorAction Stop) |
-            Where-Object { $_.Name -eq 'PSGallery' } |
-            Select-Object -First 1
-    }
-    catch {
-        Write-Debug "Could not read PowerShell repositories: $($_.Exception.Message)"
-    }
+    $Gallery = @(Get-ScubaPSRepository) |
+        Where-Object { $_.Name -eq 'PSGallery' } |
+        Select-Object -First 1
 
     if (-not $Gallery) {
         Write-Output "PSGallery is not registered. ScubaGear will use the other registered PowerShell repositories."
@@ -1072,8 +1081,13 @@ function Set-ScubaPSGalleryTrust {
     }
 
     if ($Gallery.InstallationPolicy -ne "Trusted") {
-        Set-ScubaPSRepository -Name "PSGallery" -InstallationPolicy Trusted
-        Write-Output "PSGallery is trusted."
+        try {
+            Set-ScubaPSRepository -Name "PSGallery" -InstallationPolicy Trusted
+            Write-Output "PSGallery is trusted."
+        }
+        catch {
+            Write-Warning "PSGallery is registered but could not be trusted: $($_.Exception.Message)"
+        }
     }
 }
 
@@ -1232,9 +1246,20 @@ function Install-ScubaDependencies {
                     }
                     else {
                         Write-Information -MessageData "Updating ${ModuleName} from ${BestInstalledVersion} to ${LatestAcceptableVersion}."
-                        Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                        try {
+                            Install-ScubaModule -ModuleName $ModuleName -MinimumVersion $Module.ModuleVersion -MaximumVersion $Module.MaximumVersion -Scope $Scope
+                        }
+                        catch {
+                            Write-Warning "Could not update ${ModuleName} from ${BestInstalledVersion} to ${LatestAcceptableVersion}: $($_.Exception.Message)"
+                            continue
+                        }
                         $MaxInstalledVersion = (Get-Module -ListAvailable -Name $ModuleName | Sort-Object Version -Descending | Select-Object Version -First 1).Version
-                        Write-Information -MessageData "Updated ${ModuleName} to ${MaxInstalledVersion}."
+                        if ($MaxInstalledVersion -gt $BestInstalledVersion) {
+                            Write-Information -MessageData "Updated ${ModuleName} to ${MaxInstalledVersion}."
+                        }
+                        else {
+                            Write-Warning "${ModuleName} is still ${MaxInstalledVersion}. It was not updated to ${LatestAcceptableVersion}."
+                        }
                     }
                 }
             }

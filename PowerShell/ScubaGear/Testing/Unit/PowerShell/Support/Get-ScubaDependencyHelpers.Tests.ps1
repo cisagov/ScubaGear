@@ -380,6 +380,15 @@ InModuleScope 'Support' {
         }
 
         Context "Get-ScubaLatestAcceptableModuleVersion" {
+            BeforeEach {
+                Mock Get-PSRepository {
+                    return @(
+                        [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                        [PSCustomObject]@{ Name = 'PrivateGallery'; InstallationPolicy = 'Trusted' }
+                    )
+                }
+            }
+
             It "Should use the highest version when several repositories return the module" {
                 Mock Find-Module {
                     return @(
@@ -393,35 +402,47 @@ InModuleScope 'Support' {
                 $version | Should -Be ([version]'0.4.12')
             }
 
-            It "Should keep the PSGallery version when that repository returns a match" {
+            It "Should choose the highest version when more than one repository has the module" {
                 Mock Find-Module {
                     return @(
-                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PrivateGallery' }
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'azure-powershell' }
                     )
                 }
-                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
-                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
-                }
-
-                $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
-
-                $version | Should -Be ([version]'0.4.7')
-                Should -Invoke Find-Module -Times 1 -ParameterFilter { $Repository -eq 'PSGallery' }
-                Should -Invoke Find-Module -Times 0 -ParameterFilter { -not $Repository }
-            }
-
-            It "Should use the highest version from the remaining repositories when PSGallery has no match" {
-                Mock Find-Module {
-                    return @(
-                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.5'; Repository = 'PrivateGallery' }
-                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'PrivateGallery' }
-                    )
-                }
-                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'No match was found in PSGallery.' }
 
                 $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
 
                 $version | Should -Be ([version]'0.4.12')
+                Should -Invoke Find-Module -Times 0 -ParameterFilter { $Repository -eq 'PSGallery' }
+            }
+
+            It "Should choose PSGallery when two repositories publish the same version" {
+                Mock Find-Module {
+                    return @(
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'azure-powershell' }
+                        [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+                    )
+                }
+
+                $chosen = Find-ScubaAcceptableModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $chosen.Repository | Should -Be 'PSGallery'
+                $chosen.Version | Should -Be '0.4.7'
+            }
+
+            It "Should not query PSGallery when that repository is not registered" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{ Name = 'InternalRepo'; InstallationPolicy = 'Trusted' }
+                }
+                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'PSGallery should not be queried.' }
+                Mock Find-Module -ParameterFilter { -not $Repository } {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.12'; Repository = 'InternalRepo' }
+                }
+
+                $version = Get-ScubaLatestAcceptableModuleVersion -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12'
+
+                $version | Should -Be ([version]'0.4.12')
+                Should -Invoke Find-Module -Times 0 -ParameterFilter { $Repository -eq 'PSGallery' }
             }
         }
 
@@ -493,6 +514,9 @@ InModuleScope 'Support' {
 
         Context "Install-ScubaModule" {
             It "Should install from a registered repository when PSGallery is not available" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{ Name = 'InternalRepo'; InstallationPolicy = 'Trusted' }
+                }
                 Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } { throw 'Unable to find repository PSGallery.' }
                 Mock Find-Module -ParameterFilter { -not $Repository } {
                     return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'InternalRepo' }
@@ -506,16 +530,19 @@ InModuleScope 'Support' {
                 }
             }
 
-            It "Should still install from PSGallery when that repository has a match" {
-                Mock Find-Module -ParameterFilter { $Repository -eq 'PSGallery' } {
-                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'PSGallery' }
+            It "Should install from the repository that published the chosen version" {
+                Mock Get-PSRepository {
+                    return [PSCustomObject]@{ Name = 'PSGallery'; InstallationPolicy = 'Trusted' }
+                }
+                Mock Find-Module {
+                    return [PSCustomObject]@{ Name = 'powershell-yaml'; Version = '0.4.7'; Repository = 'azure-powershell' }
                 }
                 Mock Install-Module { }
 
                 Install-ScubaModule -ModuleName 'powershell-yaml' -MinimumVersion '0.4.2' -MaximumVersion '0.4.12' -Scope CurrentUser
 
                 Should -Invoke Install-Module -Times 1 -ParameterFilter {
-                    $Name -eq 'powershell-yaml' -and $Repository -eq 'PSGallery'
+                    $Name -eq 'powershell-yaml' -and $Repository -eq 'azure-powershell'
                 }
             }
         }
