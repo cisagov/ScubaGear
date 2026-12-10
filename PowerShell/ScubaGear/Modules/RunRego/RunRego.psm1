@@ -78,6 +78,69 @@ function Invoke-Rego {
     $RegoOutput
 }
 
+function Format-WindowsProcessArgument {
+    <#
+    .SYNOPSIS
+    Quote one process argument using CommandLineToArgvW rules.
+    .DESCRIPTION
+    Backslashes are literal unless they precede a quote. Backslashes that
+    precede a quote, or the end of a quoted argument, are doubled, and each
+    quote is escaped as \". Arguments with no whitespace or quotes are left
+    unquoted, including those with a trailing backslash.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Argument
+    )
+
+    if ($Argument.Length -gt 0 -and $Argument -notmatch '[\s"]') {
+        return $Argument
+    }
+
+    $Builder = [System.Text.StringBuilder]::new()
+    $Backslash = [char]'\'
+    $Quote = [char]'"'
+    [void]$Builder.Append($Quote)
+
+    $Index = 0
+    while ($Index -lt $Argument.Length) {
+        if ($Argument[$Index] -eq $Backslash) {
+            $BackslashCount = 0
+            while ($Index -lt $Argument.Length -and $Argument[$Index] -eq $Backslash) {
+                $BackslashCount++
+                $Index++
+            }
+
+            if ($Index -ge $Argument.Length) {
+                # A trailing backslash would escape the closing quote. Double it.
+                [void]$Builder.Append($Backslash, ($BackslashCount * 2))
+            }
+            elseif ($Argument[$Index] -eq $Quote) {
+                # Double the backslashes that precede the quote, then escape the quote.
+                [void]$Builder.Append($Backslash, (($BackslashCount * 2) + 1))
+                [void]$Builder.Append($Quote)
+                $Index++
+            }
+            else {
+                [void]$Builder.Append($Backslash, $BackslashCount)
+            }
+        }
+        elseif ($Argument[$Index] -eq $Quote) {
+            [void]$Builder.Append($Backslash)
+            [void]$Builder.Append($Quote)
+            $Index++
+        }
+        else {
+            [void]$Builder.Append($Argument[$Index])
+            $Index++
+        }
+    }
+
+    [void]$Builder.Append($Quote)
+    return $Builder.ToString()
+}
+
 function Invoke-ExternalCmd{
     param(
         [Parameter(Mandatory=$true)]
@@ -95,13 +158,7 @@ function Invoke-ExternalCmd{
     $ProcessStartInfo.CreateNoWindow = $true
 
     $EscapedArgs = foreach ($Arg in $PassThruArgs) {
-        $ArgText = [string]$Arg
-        if ($ArgText -match '[\s"]') {
-            '"' + ($ArgText -replace '"', '\\"') + '"'
-        }
-        else {
-            $ArgText
-        }
+        Format-WindowsProcessArgument -Argument ([string]$Arg)
     }
     $ProcessStartInfo.Arguments = ($EscapedArgs -join ' ')
 
@@ -173,6 +230,12 @@ function Invoke-ExternalCmd{
                 $Message += "`nNo output was captured from either stream."
             }
             throw $Message
+        }
+
+        # A successful run can still write diagnostics to stderr. Keep stdout as the
+        # return value and record stderr at debug level so it is accessible.
+        if (-not [string]::IsNullOrWhiteSpace($StdErr)) {
+            Write-ScubaLog -Message "External command stderr: $StdErr" -Level "Debug" -Source "Invoke-ExternalCmd"
         }
 
         return $StdOut

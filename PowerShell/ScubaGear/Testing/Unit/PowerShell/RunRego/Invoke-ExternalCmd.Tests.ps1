@@ -52,6 +52,32 @@ Describe 'Invoke-ExternalCmd process output handling' {
             $Encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
             $Result = Invoke-ExternalCmd -LiteralPath $ShellPath -PassThruArgs @('-NoProfile', '-NonInteractive', '-EncodedCommand', $Encoded)
             $Result | Should -BeExactly 'success output'
+            Should -Invoke -CommandName Write-ScubaLog -Times 1 -Exactly -ParameterFilter {
+                $Level -eq 'Debug' -and $Message -eq 'External command stderr: warning' -and $Source -eq 'Invoke-ExternalCmd'
+            }
+        }
+
+        It 'Preserves embedded quotes and trailing backslashes in child arguments' {
+            # powershell -File delivers the same CommandLineToArgvW vector in $args.
+            $Expected = @('a"b', 'C:\My Dir\', 'a\"b', 'C:\NoSpace\')
+            $EchoScript = Join-Path $TestDrive 'EchoArgs.ps1'
+            @'
+$encoded = @(
+    foreach ($arg in $args) {
+        [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([string]$arg))
+    }
+)
+[Console]::Out.Write(($encoded -join ','))
+'@ | Set-Content -LiteralPath $EchoScript -Encoding ASCII
+            $Result = Invoke-ExternalCmd -LiteralPath $ShellPath -PassThruArgs (
+                @('-NoProfile', '-NonInteractive', '-File', $EchoScript) + $Expected
+            )
+            $Decoded = @(
+                foreach ($Part in ($Result -split ',')) {
+                    [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Part))
+                }
+            )
+            $Decoded | Should -BeExactly $Expected
         }
 
         It 'Identifies a failure to start separately from a nonzero exit' {
