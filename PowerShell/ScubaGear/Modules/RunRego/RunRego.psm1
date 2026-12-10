@@ -151,7 +151,6 @@ function Invoke-ExternalCmd{
     )
 
     $ProcessStartInfo = [System.Diagnostics.ProcessStartInfo]::new()
-    $ProcessStartInfo.FileName = $LiteralPath
     $ProcessStartInfo.UseShellExecute = $false
     $ProcessStartInfo.RedirectStandardOutput = $true
     $ProcessStartInfo.RedirectStandardError = $true
@@ -208,7 +207,7 @@ function Invoke-ExternalCmd{
         $StdOut = $Output.StandardOutput
         $StdErr = $Output.StandardError
 
-        # If the process exited with a non-zero exit code or if there were any errors reading the streams, log the error and throw an exception.
+        # If the process exited with a non-zero exit code or if there were any errors reading the streams, throw an exception.
         if ($Process.ExitCode -ne 0 -or $StreamErrors.Count -gt 0) {
             $Message = if ($Process.ExitCode -ne 0) {
                 "Program '$ExecutablePath' failed with exit code $($Process.ExitCode)."
@@ -246,6 +245,5 @@ function Invoke-ExternalCmd{
 }
 
 Export-ModuleMember -Function @(
-    'Invoke-Rego',
-    'Invoke-ExternalCmd'
+    'Invoke-Rego'
 )
