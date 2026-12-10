@@ -146,7 +146,7 @@ Users detected as high or medium risk SHALL be required to remediate risk using 
 <!--ExclusionType: CapExclusions-->
 - _Rationale:_ Requiring high- and medium-risk users to remediate their risk before regaining access prevents compromised accounts from accessing the tenant while allowing legitimate users to recover without administrator intervention. Requiring phishing-resistant MFA ensures the remediation itself cannot be defeated by phishing, and requiring reauthentication on every sign-in ensures that existing sessions held by an attacker cannot persist.
 - _Last modified:_ December 2026
-- _Note:_ The "Require risk remediation" grant control lets users remediate their own risk: users with passwords complete a secure password change after multifactor authentication, while passwordless users have their sessions revoked and must reauthenticate. Both the High and Medium user risk levels must be selected in the same policy. Users and groups that cannot use phishing-resistant MFA may be exempted by listing them in the [configuration file](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions). Every exemption MUST be targeted by a policy that meets [MS.AAD.2.5v1](#msaad25v1), unless it is also exempted from MS.AAD.2.5v1 (for example, an emergency access account that is intentionally excluded from both policies). External guest users are not supported by "Require risk remediation" and are covered by [MS.AAD.2.6v1](#msaad26v1) instead.
+- _Note:_ Users and groups that cannot use phishing-resistant MFA may be exempted by listing them in the [configuration file](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions). Every exemption MUST be targeted by a policy that meets [MS.AAD.2.5v1](#msaad25v1), unless it is also exempted from MS.AAD.2.5v1 (for example, an emergency access account that is intentionally excluded from both policies). External guest users are covered by [MS.AAD.2.6v1](#msaad26v1) instead.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
@@ -193,7 +193,7 @@ Sign-ins detected as medium or high risk SHALL require MFA and reauthentication 
 <!--ExclusionType: CapExclusions-->
 - _Rationale:_ Users who authenticate with a password cannot use a passwordless method to remediate a risky sign-in. Requiring MFA and reauthentication every time allows these users to prove their identity while preventing attackers who have compromised a password from accessing the tenant.
 - _Last modified:_ October 2026
-- _Note:_ This control checks that every user and group excluded from the policy for [MS.AAD.2.3v2](#msaad23v2) is targeted by a policy that meets this control. It requires an enabled policy that meets MS.AAD.2.3v2; a report-only or disabled policy does not count. If no users or groups are excluded from the policy for MS.AAD.2.3v2, all users are covered by that policy and a separate policy for this control is not required. Excluded users and groups are matched by object ID first and then by group membership, so the two policies do not need to list identical users and groups, but for ease of governance they should target the same ones. Users and groups excluded from both policies must be listed in the [configuration exclusions](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions), which also describes how coverage is determined and reported.
+- _Note:_ This control checks that every user and group excluded from the policy for [MS.AAD.2.3v2](#msaad23v2) is targeted by a policy that meets this control. It requires an enabled policy that meets MS.AAD.2.3v2. If no users or groups are excluded from that policy, a separate policy for this control is not required. Users and groups excluded from both policies must be listed in the [configuration exclusions](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions), which also describes how coverage is determined and reported.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
@@ -210,14 +210,14 @@ Users and groups exempted from MS.AAD.2.1v2 SHALL be required to remediate risk 
 <!--ExclusionType: CapExclusions-->
 - _Rationale:_ Accounts that cannot use phishing-resistant MFA and are exempted from MS.AAD.2.1v2 must still remediate user risk, otherwise a compromised account would retain access. This policy ensures those accounts remediate their risk with MFA rather than being left without a risk-based control.
 - _Last modified:_ December 2026
-- _Note:_ This policy is only applicable when users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. A user or group listed under both is an approved exception to both policies and does not need MFA coverage. The policies that meet this control must together target every other exempted user and group (or all users) and must not exclude them. Exempted users and groups are matched by object ID first and then by group membership, so the policies do not need to list identical users and groups, but for ease of governance they should target the same ones. See the [configuration exclusions](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions) for how coverage is determined and reported. External guest users are not covered by this policy because Microsoft Entra ID does not support "Require risk remediation" for them; see [MS.AAD.2.6v1](#msaad26v1).
+- _Note:_ This policy is only applicable when users or groups are exempted from MS.AAD.2.1v2 in the configuration file without also being exempted from MS.AAD.2.5v1. A user or group listed under both is an approved exception to both policies and does not need MFA coverage. The policies that meet this control must together target every other exempted user and group (or all users) and must not exclude them. See the [configuration exclusions](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions) for how coverage is determined and reported. External guest users are covered by [MS.AAD.2.6v1](#msaad26v1).
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
     - [T1078.004: Cloud Accounts](https://attack.mitre.org/techniques/T1078/004/)
 
 #### MS.AAD.2.6v1
-Guest and external users detected as high risk SHALL be blocked.
+Guest and external users detected as high or medium risk SHALL be blocked.
 
 [![BOD 25-01 Requirement](https://img.shields.io/badge/BOD_25--01_Requirement-C41230)](https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services)
 [![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
@@ -225,9 +225,9 @@ Guest and external users detected as high risk SHALL be blocked.
 
 <!--Policy: MS.AAD.2.6v1; Criticality: SHALL -->
 <!--ExclusionType: CapExclusions-->
-- _Rationale:_ Microsoft Entra ID cannot revoke the sessions of external users, so "Require risk remediation" is not supported for them and MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Blocking external guest users detected as high risk prevents compromised external accounts from accessing the tenant.
+- _Rationale:_ Microsoft Entra ID cannot revoke the sessions of external users, so "Require risk remediation" is not supported for them and MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Blocking external guest users detected as high or medium risk prevents compromised external accounts from accessing the tenant.
 - _Last modified:_ December 2026
-- _Note:_ The policy must apply to all external guest user types (B2B collaboration guest users, B2B collaboration member users, B2B direct connect users, service provider users, and other external users) from all external Microsoft Entra organizations, or to all users. Selecting only specific external organizations leaves guests from other organizations uncovered. Local guest users can remediate their risk through MS.AAD.2.1v2 and MS.AAD.2.5v1, so the policy does not need to include them, although it may. The High user risk level must be selected, and the policy must use the "Block access" grant control. Medium user risk may also be selected but is not required. User risk and sign-in risk conditions must not be combined in the same policy.
+- _Note:_ The policy must apply to all external guest user types from all external Microsoft Entra organizations, or to all users. Local guest users can remediate their risk through MS.AAD.2.1v2 and MS.AAD.2.5v1, so the policy does not need to include them, although it may. This policy applies to user risk only: sign-in risk for these users is covered by [MS.AAD.2.3v2](#msaad23v2) and [MS.AAD.2.4v1](#msaad24v1).
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2(12), AC-2(13)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
@@ -384,7 +384,7 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
 
 "Require risk remediation" is [not supported for external users](https://learn.microsoft.com/en-us/entra/id-protection/concept-identity-protection-policies#special-considerations), so MS.AAD.2.1v2 and MS.AAD.2.5v1 cannot protect them. Block them instead when they are detected as risky. Local guest users can remediate their risk and are covered by those policies.
 
-1.  Create a Conditional Access policy blocking external guest users determined high-risk by the Identity Protection service. Configure the following policy settings in the new Conditional Access policy per the values below:
+1.  Create a Conditional Access policy blocking external guest users determined high- or medium-risk by the Identity Protection service. Configure the following policy settings in the new Conditional Access policy per the values below:
 
 <pre>
   Users > Include > <b>Select users and groups</b> > <b>Guest or external users</b> > select all of the following:
@@ -393,15 +393,17 @@ This policy is only needed if users or groups are excluded from the MS.AAD.2.1v2
     <b>B2B direct connect users</b>
     <b>Service provider users</b>
     <b>Other external users</b>
+  (select <b>All external Microsoft Entra organizations</b> for these user types)
 
   Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>
 
-  Conditions > User risk > Configure > <b>Yes</b> > Configure user risk levels needed for policy to be enforced > <b>High</b>
+  Conditions > User risk > Configure > <b>Yes</b> > Configure user risk levels needed for policy to be enforced > <b>High</b> and <b>Medium</b>
+  (both levels must be selected in this single policy)
 
   Access controls > Grant > <b>Block access</b>
 </pre>
 
-2.  Do not configure sign-in risk in this policy. Create a separate policy for sign-in risk (see MS.AAD.2.3v2 and MS.AAD.2.4v1).
+2.  Do not configure sign-in risk in this policy. The policies for [MS.AAD.2.3v2](#msaad23v2-instructions) and [MS.AAD.2.4v1](#msaad24v1-instructions) cover sign-in risk.
 
 3.  Exclude emergency access or break-glass accounts from the policy, in accordance with the [Conditional Access policy exclusions guidance](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions).
 

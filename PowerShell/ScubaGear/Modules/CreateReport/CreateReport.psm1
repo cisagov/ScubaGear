@@ -70,6 +70,11 @@ function Get-RegoResult {
         $Result.SummaryKey = "Failures"
         $Result.Details = $Test.ReportDetails
     }
+
+    # Rego report details mark emphasis with markdown bold, which the HTML report does not render
+    if (-not [string]::IsNullOrEmpty($Result.Details) -and $Result.Details.Contains('**')) {
+        $Result.Details = Resolve-HTMLMarkdown -OriginalString $Result.Details -HTMLReplace "bold"
+    }
     $Result
 }
 

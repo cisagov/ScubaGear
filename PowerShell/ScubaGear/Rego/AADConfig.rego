@@ -958,7 +958,7 @@ tests contains {
 #--
 
 # "Require risk remediation" is not supported for external users, so they are blocked
-# instead when detected as high user risk. Local guest users (internalGuest) can remediate and
+# instead when detected as high or medium user risk. Local guest users (internalGuest) can remediate and
 # are covered by MS.AAD.2.1v2 and MS.AAD.2.5v1, so they are not required here.
 
 # The policy targets all users, which includes every external guest user type
@@ -987,7 +987,7 @@ BlockGuestUserRiskBaseCheck(policy) if {
 
     ### Conditional access checks specific to this policy
     TargetsAllGuestsAndExternalUsers(policy)
-    "high" in policy.Conditions.UserRiskLevels
+    TargetsHighAndMediumUserRisk(policy)
     "block" in policy.GrantControls.BuiltInControls
     NoSignInRiskLevels(policy)
     ###

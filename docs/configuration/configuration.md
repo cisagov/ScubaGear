@@ -284,9 +284,17 @@ CapExclusions are supported for the following policies:
 - MS.AAD.3.8v1
 - MS.AAD.3.9v1
 
-Users and groups exempted in `MS.AAD.2.1v2` do not have to use phishing-resistant MFA to remediate user risk, but they must be targeted by a conditional access policy that meets `MS.AAD.2.5v1`, which requires MFA. ScubaGear reads the `MS.AAD.2.1v2` exemptions from the configuration file when evaluating `MS.AAD.2.5v1`. `MS.AAD.2.5v1` is not applicable when no exempted principal needs MFA coverage. List the principals that need MFA coverage only under `MS.AAD.2.1v2`. A user or group that is intentionally excluded from **both** policies (for example, an emergency access account) is an approved exception: list it under `CapExclusions` for both `MS.AAD.2.1v2` and `MS.AAD.2.5v1`, and it does not need MFA coverage.
+##### User risk policy exclusions
 
-Microsoft Entra ID does not support the "Require risk remediation" grant control for external users (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users), so `MS.AAD.2.5v1` does not require MFA coverage for them. The `MS.AAD.2.1v2` policy, and the `MS.AAD.2.5v1` policy when it includes all users, must exclude those external guest user types. That exclusion needs no `GuestUserTypes` entry in the configuration file. The external users are instead blocked at high user risk by `MS.AAD.2.6v1`. Local guest users (`internalGuest`) can remediate their risk, so they stay in scope of `MS.AAD.2.1v2` and `MS.AAD.2.5v1`; excluding them is a normal exclusion that must be listed under `GuestUserTypes`.
+`MS.AAD.2.5v1` verifies that users and groups exempted from the `MS.AAD.2.1v2` Conditional Access policy are targeted by a policy that requires MFA to remediate user risk.
+
+###### Configure the exclusions
+
+1. Exclude users and groups that cannot use phishing-resistant MFA from the `MS.AAD.2.1v2` policy, and list them in that control's `CapExclusions`. ScubaGear reads these exemptions when evaluating `MS.AAD.2.5v1`, so do not repeat them under `MS.AAD.2.5v1`.
+2. Target those users and groups with a policy that meets `MS.AAD.2.5v1`. This control is not applicable when no exempted user or group needs MFA coverage.
+3. List a user or group that is intentionally excluded from **both** policies (for example, an emergency access account) in both controls' `CapExclusions`. It is an approved exception and does not need MFA coverage.
+
+For example:
 
 ```yaml
 Aad:
@@ -300,11 +308,68 @@ Aad:
         - "12345678-1234-1234-1234-123456789012"  # Same account, approved exception to the MFA policy
 ```
 
-Other `CapExclusions` under `MS.AAD.2.5v1` apply to the MFA policy itself. If `MS.AAD.2.1v2` has exemptions and `MS.AAD.2.5v1` is listed in `OmitPolicy`, ScubaGear warns that the exempted principals have no risk remediation policy assessed.
+Other `CapExclusions` under `MS.AAD.2.5v1` apply to the MFA policy itself. If `MS.AAD.2.1v2` has exemptions and `MS.AAD.2.5v1` is listed in `OmitPolicy`, ScubaGear warns that the exempted users and groups have no risk remediation policy assessed.
 
-Exempted users and groups are first matched by object ID against the users and groups targeted by the policies that meet `MS.AAD.2.5v1`. Group membership is only looked at for those that do not match by ID: an exempted user is covered when they are a member of a targeted group, and an exempted group is covered when every member is targeted, either individually or through a group. Nested group members are included. If the membership of a group cannot be read, the group is only matched by object ID and the report names it. For ease of governance, target the same users and groups in both policies instead of relying on membership matching.
+###### External and guest users
 
-> **Note:** Users and groups that authenticate with a password are expected to be excluded from the `MS.AAD.2.3v2` Conditional Access policy and listed in the `MS.AAD.2.3v2` `CapExclusions`. `MS.AAD.2.4v1` verifies that every user and group excluded from the `MS.AAD.2.3v2` policy is targeted by a policy that meets `MS.AAD.2.4v1`. `MS.AAD.2.4v1` fails if no enabled policy meets `MS.AAD.2.3v2`, because the users it must cover cannot be determined. When more than one policy meets `MS.AAD.2.3v2`, a user or group is only checked when every one of those policies excludes it. Exclusions are matched by object ID and group membership is not resolved, so a user excluded from one policy who is also a member of a group excluded from another is not reported. Emergency access accounts excluded from both policies must be listed in the `CapExclusions` of both policies. If no users or groups are excluded from the `MS.AAD.2.3v2` policy, `MS.AAD.2.4v1` passes without a separate policy. When the `MS.AAD.2.3v2` policy excludes a user or group that is not listed in its `CapExclusions`, the policy does not meet `MS.AAD.2.3v2` and the report lists the improperly excluded users and groups. The report for `MS.AAD.2.4v1` then lists any user or group excluded from the `MS.AAD.2.3v2` policy that no `MS.AAD.2.4v1` policy targets. Each excluded user or group is first matched by object ID against the users and groups targeted by, or excluded from, a policy that meets `MS.AAD.2.4v1`. Group membership is only looked at for those that do not match by ID. An excluded user is covered when they are a member of a group the policy targets. An excluded group is covered when every member is targeted by the policy, either individually or through a group. Members of nested groups are included, and members excluded from the `MS.AAD.2.4v1` policy are not required to be targeted. If only some members of an excluded group are targeted, the report lists the members that are not. If the membership of a group cannot be read, the group is only matched by object ID and the report names it. When users or groups are covered only through group membership, the report lists them and recommends that the policies match. For ease of governance, the users and groups excluded from the `MS.AAD.2.3v2` policy should match the users and groups targeted by the `MS.AAD.2.4v1` policy, for example by using the same group in both policies, instead of relying on membership matching.
+Microsoft Entra ID does not support the "Require risk remediation" grant control for external users (B2B collaboration guest and member users, B2B direct connect users, service provider users, and other external users), so:
+
+- `MS.AAD.2.5v1` does not require MFA coverage for them.
+- The `MS.AAD.2.1v2` policy, and the `MS.AAD.2.5v1` policy when it includes all users, must exclude those external guest user types. This exclusion needs no `GuestUserTypes` entry in the configuration file.
+- `MS.AAD.2.6v1` blocks them at high and medium user risk.
+
+Local guest users (`internalGuest`) can remediate their risk, so they stay in scope of `MS.AAD.2.1v2` and `MS.AAD.2.5v1`. Excluding them is a normal exclusion that must be listed under `GuestUserTypes`.
+
+###### How ScubaGear checks MFA coverage
+
+ScubaGear first matches each exempted user or group by object ID against the users and groups targeted by the policies that meet `MS.AAD.2.5v1`. When no ID matches, it checks group membership:
+
+- **Exempted users:** A user is covered when they belong to a targeted group.
+- **Exempted groups:** Every member must be targeted, individually or through a group. Nested-group members are included.
+- **Unreadable membership:** Only object-ID matching is available for that group, and the report names it.
+
+For easier governance, target the same users and groups in both policies instead of relying on membership matching.
+
+##### Sign-in risk policy exclusions
+
+`MS.AAD.2.4v1` verifies that users and groups excluded from the `MS.AAD.2.3v2` Conditional Access policy have the required MFA coverage.
+
+###### Configure the exclusions
+
+1. Exclude users and groups that authenticate with a password from the `MS.AAD.2.3v2` policy, and list them in that control's `CapExclusions`.
+2. Target those users and groups with a policy that meets `MS.AAD.2.4v1`.
+3. List emergency access accounts excluded from both policies in both controls' `CapExclusions`.
+
+For easier governance, use the same users and groups for the first policy's exclusions and the second policy's targets. For example, exclude a group from `MS.AAD.2.3v2` and target that same group in `MS.AAD.2.4v1`.
+
+###### How ScubaGear determines which users and groups to check
+
+| Condition | Assessment behavior |
+|---|---|
+| No enabled policy meets `MS.AAD.2.3v2` | `MS.AAD.2.4v1` fails because the required coverage cannot be determined. |
+| A qualifying `MS.AAD.2.3v2` policy excludes no users or groups | `MS.AAD.2.4v1` passes without a separate policy. |
+| Multiple policies meet `MS.AAD.2.3v2` | Only users and groups excluded from **every** qualifying policy are checked. |
+| A policy excludes a user or group missing from its `CapExclusions` | That policy does not meet `MS.AAD.2.3v2`; the report identifies the unapproved exclusions. |
+
+When comparing exclusions across multiple `MS.AAD.2.3v2` policies, ScubaGear matches object IDs only. It does not resolve group membership at this stage. For example, a user excluded directly from one policy and through a group in another is not identified as a shared exclusion.
+
+###### How ScubaGear checks MFA coverage
+
+ScubaGear first matches each excluded user or group by object ID against the targets and exclusions of qualifying `MS.AAD.2.4v1` policies. When no ID matches, it checks group membership:
+
+- **Excluded users:** A user is covered when they belong to a targeted group.
+- **Excluded groups:** Every member must be targeted, individually or through a group. Nested-group members are included; members excluded from the MFA policy do not need to be targeted.
+- **Unreadable membership:** Only object-ID matching is available for that group.
+
+Using identical groups in both policies is recommended for governance, but membership matching can also establish coverage.
+
+###### What the report identifies
+
+The `MS.AAD.2.4v1` report lists:
+
+- Users and groups without required MFA coverage, including uncovered members of partially covered groups.
+- Groups whose membership could not be read.
+- Users and groups covered only through membership matching, with a recommendation to align the policies' exclusions and targets.
 
 #### Agent Conditional Access Policy Exclusions
 

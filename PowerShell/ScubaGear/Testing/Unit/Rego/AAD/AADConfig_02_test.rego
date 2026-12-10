@@ -2225,9 +2225,9 @@ test_ExemptPrincipalsCoveredByDifferentPolicies_Correct if {
 #
 # Policy MS.AAD.2.6v1
 #--
-# Policy that blocks all external guest user types at high user risk
+# Policy that blocks all external guest user types at high and medium user risk
 GuestBlockPolicy := json.patch(ConditionalAccessPolicies, [
-    {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]},
+    {"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium"]},
     {"op": "add", "path": "Conditions/SignInRiskLevels", "value": []},
     {"op": "add", "path": "Conditions/Users/IncludeUsers", "value": []},
     {"op": "add", "path": "Conditions/Users/IncludeGuestsOrExternalUsers", "value": {
@@ -2304,14 +2304,14 @@ test_GuestBlockEnumeratedTenants_Incorrect if {
     TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
 }
 
-# Medium user risk does not need to be targeted, but targeting it as well is accepted
-test_GuestBlockHighAndMedium_Correct if {
-    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high", "medium"]}])
+# Both risk levels must be selected in the same policy, as in MS.AAD.2.1v2
+test_GuestBlockHighOnly_Incorrect if {
+    CAP := json.patch(GuestBlockPolicy, [{"op": "add", "path": "Conditions/UserRiskLevels", "value": ["high"]}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, MeetsRequirementsDetails, true) == true
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
 }
 
 test_GuestBlockMediumOnly_Incorrect if {

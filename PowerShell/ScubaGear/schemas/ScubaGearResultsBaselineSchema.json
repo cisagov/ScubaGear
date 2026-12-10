@@ -576,9 +576,9 @@
       },
       {
         "id": "MS.AAD.2.6v1",
-        "name": "Guest and external users detected as high risk SHALL be blocked",
+        "name": "Guest and external users detected as high or medium risk SHALL be blocked",
         "category": "Risk Based Policies",
-        "description": "Guest and external users detected as high risk SHALL be blocked",
+        "description": "Guest and external users detected as high or medium risk SHALL be blocked",
         "rationale": "Risk remediation is not supported for external guest users, so they must be blocked when detected as risky to prevent compromised external accounts from accessing the tenant. Local guest users can remediate and are covered by MS.AAD.2.1v2 and MS.AAD.2.5v1",
         "exclusionField": "CapExclusions",
         "requiresLicense": "Microsoft Entra ID P2",
@@ -602,7 +602,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ],
               "signInRiskLevels": []
             },
@@ -614,11 +615,11 @@
           }
         },
         "buildInstructions": {
-          "description": "Create a Conditional Access policy blocking external guest users detected as high user risk",
+          "description": "Create a Conditional Access policy blocking external guest users detected as high or medium user risk",
           "apiResourceCreate": "/beta/identity/conditionalAccess/policies",
           "apiMethodCreate": "POST",
           "payloadTemplate": {
-            "displayName": "ScubaGear: Block High Risk Guest and External Users",
+            "displayName": "ScubaGear: Block High and Medium Risk Guest and External Users",
             "state": "enabled",
             "conditions": {
               "users": {
@@ -638,7 +639,8 @@
                 ]
               },
               "userRiskLevels": [
-                "high"
+                "high",
+                "medium"
               ]
             },
             "grantControls": {
@@ -658,16 +660,16 @@
           "2. Navigate to the Entra Admin Center (https://entra.microsoft.com)",
           "3. Go to Protection → Conditional Access → Policies",
           "4. Click 'New policy' to create a new Conditional Access policy",
-          "5. Name: 'MS.AAD.2.6v1 - ScubaGear: Block High Risk Guest and External Users'",
+          "5. Name: 'MS.AAD.2.6v1 - ScubaGear: Block High and Medium Risk Guest and External Users'",
           "6. Users: Include → Guest or external users → select the external guest user types (B2B collaboration guest, B2B collaboration member, B2B direct connect, service provider, other external) → All external Microsoft Entra organizations (or All users); Exclude → emergency access (break-glass) accounts",
           "7. Target resources: Include → All resources (formerly 'All cloud apps')",
-          "8. Conditions: User risk → Configure 'Yes' → Select 'High'",
+          "8. Conditions: User risk → Configure 'Yes' → Select 'High' and 'Medium'",
           "9. Do not configure Sign-in risk in this policy",
           "10. Access controls: Grant → Select 'Block access'",
           "11. Enable policy: Select 'Report-only' for testing",
           "12. Change to 'On' after validating no false positives"
         ],
-        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. 'Require risk remediation' is not supported for external guest users, so this policy blocks them instead. ScubaGear passes a policy that targets 'All' users, or that includes every external guest user type from all external Microsoft Entra organizations. Local guest users can remediate and are not required. A policy limited to selected organizations leaves guests from other organizations uncovered. The analyzer models the 'All users' scope"
+        "notes": "Requires Microsoft Entra ID P2 license for Identity Protection features. 'Require risk remediation' is not supported for external guest users, so this policy blocks them instead. ScubaGear passes a policy that targets 'All' users, or that includes every external guest user type from all external Microsoft Entra organizations. Both the high and medium user risk levels must be selected in the same policy. Local guest users can remediate and are not required. A policy limited to selected organizations leaves guests from other organizations uncovered. The analyzer models the 'All users' scope"
       },
       {
         "id": "MS.AAD.3.1v1",
