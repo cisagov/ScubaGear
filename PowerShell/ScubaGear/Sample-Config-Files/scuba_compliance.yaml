@@ -57,7 +57,7 @@ Aad:
   MS.AAD.3.6v1: *OrgCapExclusions
   MS.AAD.3.7v1: *OrgCapExclusions
   MS.AAD.3.8v1: *OrgCapExclusions
-  MS.AAD.3.9v1: *OrgCapExclusions
+  MS.AAD.3.9v2: *OrgCapExclusions
   MS.AAD.7.4v1:
     RoleExclusions:
       Groups:

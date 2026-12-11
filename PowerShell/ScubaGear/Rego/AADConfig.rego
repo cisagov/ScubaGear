@@ -1191,10 +1191,10 @@ tests contains {
 #--
 
 #--
-# MS.AAD.3.9v1
+# MS.AAD.3.9v2
 #--
 
-# Checks to ensure a managed device is required to perform MFA registration
+# Checks to ensure device code authentication flow is blocked
 RequireDeviceCodeBlockBaseCheck(policy) if {
     ### Common checks for conditional access policies
     ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
@@ -1212,10 +1212,10 @@ RequireDeviceCodeBlockBaseCheck(policy) if {
 # Only match policies with user and group exclusions per the confile file
 RequireDeviceCodeBlockEval(policy) := result if {
     checks := [
-        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.3.9v1")},
-        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.3.9v1")},
-        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.3.9v1")},
-        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.3.9v1")},
+        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.3.9v2")},
+        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.3.9v2")},
+        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.3.9v2")},
+        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.3.9v2")},
     ]
     result := CapEval(RequireDeviceCodeBlockBaseCheck(policy), checks)
 }
@@ -1239,8 +1239,8 @@ RequireDeviceCodeBlockNeedsConfigUpdate contains {
 
 # Pass if at least 1 policy meets all conditions
 tests contains {
-    "PolicyId": "MS.AAD.3.9v1",
-    "Criticality": "Should",
+    "PolicyId": "MS.AAD.3.9v2",
+    "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
     "ActualValue": RequireDeviceCodeBlock,
     "ReportDetails": ReportDetails,
