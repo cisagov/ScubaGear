@@ -1008,16 +1008,16 @@
         ]
       },
       {
-        "id": "MS.AAD.3.9v2",
-        "name": "Device code authentication SHALL be blocked.",
+        "id": "MS.AAD.3.9v1",
+        "name": "Device code authentication SHOULD be blocked.",
         "policySection": "Strong Authentication and a Secure Registration Process",
         "sectionDescription": "This section provides policies that help reduce security risks related to user authentication and registration.\n\nPhishing-resistant MFA is required per [Office of Management and Budget Memorandum 22-09](https://www.whitehouse.gov/wp-content/uploads/2022/01/M-22-09.pdf).\n\n<img src=\"/images/aad-mfa.png\"\nalt=\"Weak MFA methods are SMS and Voice. Stronger MFA are Authenticator Push Notifications, Authenticator Phone Sign-in, Software Tokens OTP, and Hardware Tokens OTP. Strongest MFA methods are FIDO2 (preferred), Windows Hello (preferred), Microsoft Entra certificate-based authentication (preferred) and federated PIV card.\" />\n\nFigure 1: Depiction of MFA methods from weakest to strongest. _Adapted from [Microsoft Page](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-methods)_",
         "exclusionField": "CapExclusions",
         "omissionField": "Omissions",
         "annotationField": "Annotations",
-        "rationale": "The device code authentication flow could be abused to compromise user accounts via phishing. Threat actors have run active device code phishing campaigns that trick users into entering a device code on a legitimate sign-in page, which gives the actor tokens for the user's account. Since most organizations using M365 don't need device code authentication, blocking it mitigates this risk.",
-        "criticality": "SHALL",
-        "lastModified": "December 2026",
+        "rationale": "The device code authentication flow could be abused to compromise user accounts via phishing. Since most organizations using M365 don't need device code authentication, blocking it mitigates this risk.",
+        "criticality": "SHOULD",
+        "lastModified": "February 2025",
         "implementation": "1. Create a Conditional Access policy to block device code flow:\n\n<pre>\n  Users > Include > <b>All users</b>\n\n  Target resources > Include > <b>All resources (formerly 'All cloud apps') </b>\n\n  Conditions > Authentication Flows > Configure > <b>Yes</b> > Select <b>Device code flow</b>\n\n  Access controls > Grant > <b>Block Access</b>\n</pre>",
         "mitreMapping": [
           {
@@ -1079,11 +1079,6 @@
           "Policies related to managed devices require Microsoft Intune."
         ],
         "badges": [
-          {
-            "label": "BOD 25-01 Requirement",
-            "linkUrl": "https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services",
-            "color": "C41230"
-          },
           {
             "label": "Automated Check",
             "linkUrl": "#key-terminology",
