@@ -9,8 +9,6 @@
     Part of the ScubaGear project - https://github.com/cisagov/ScubaGear
 #>
 
-using module '..\..\ScubaConfig\ScubaConfig.psm1'
-
 function Connect-ScubaAnalyzerExchange {
     <#
     .SYNOPSIS
@@ -28,8 +26,7 @@ function Connect-ScubaAnalyzerExchange {
         [string]$ConnectCmdlet = 'Connect-ExchangeOnline'
     )
 
-    # Reuse ScubaGear's own REST + MSAL helpers so the auth/endpoint logic stays identical.
-    Import-Module $syncHash.EXORestHelperPath  -Force -ErrorAction Stop
+    # Keep this helper free of ScubaConfig class usage so it runs safely inside the analyzer worker runspace.
     Import-Module $syncHash.ConnectHelpersPath -Force -ErrorAction Stop -Function Get-MsalAccessToken, Invoke-ScubaGraphRequest, Get-ScubaGearClientIdTable
 
     # Tenant id + initial (onmicrosoft.com) domain for the endpoint / anchor mailbox, resolved
@@ -51,7 +48,7 @@ function Connect-ScubaAnalyzerExchange {
     if (-not $tenantDomain) { $tenantDomain = $Organization }
 
     # Acquire an access token for Exchange Online using either app-only certificate auth or delegated auth.
-    $scope = Get-ExchangeOnlineScope -M365Environment $M365Environment
+    $scope = if ($M365Environment -in @('commercial', 'gcc')) { 'https://outlook.office365.com/.default' } else { 'https://outlook.office365.us/.default' }
     if ($AppId -and $CertificateThumbprint) {
         # App-only certificate auth (non-interactive).
         $token = Get-MsalAccessToken -Scope $scope -CertificateThumbprint $CertificateThumbprint -AppID $AppId -Tenant $Organization -M365Environment $M365Environment
@@ -63,7 +60,8 @@ function Connect-ScubaAnalyzerExchange {
 
     # Store the acquired access token and API endpoint in the shared hash for later use.
     $syncHash.EXOAccessToken = $token
-    $syncHash.EXOApiEndpoint = Get-ExchangeOnlineApiEndpoint -TenantId $tenantId -TenantDomain $tenantDomain -M365Environment $M365Environment -AccessToken $token
+    $frontDoorEndpoint = if ($M365Environment -in @('commercial', 'gcc')) { 'outlook.office365.com' } else { 'outlook.office365.us' }
+    $syncHash.EXOApiEndpoint = "https://$frontDoorEndpoint/adminapi/beta/$tenantId/InvokeCommand"
     return $true
 }
 
@@ -85,8 +83,8 @@ function Get-ScAExchangeData {
     if (-not $syncHash.EXOAccessToken -or -not $syncHash.EXOApiEndpoint) {
         throw "No Exchange Online REST session - Connect-ScubaAnalyzerExchange did not run or failed."
     }
-    # Import the helper module for making REST calls to Exchange Online.
-    Import-Module $syncHash.EXORestHelperPath -Force -ErrorAction Stop
+    # Import the REST caller only; it has no ScubaConfig class dependency.
+    Import-Module $syncHash.EXORestHelperPath -Force -ErrorAction Stop -Function Invoke-EXORestMethod
 
     # Invoke the specified Exchange Online cmdlet via the REST API and return the results.
     return @(Invoke-EXORestMethod -CmdletName $cmdlet -ApiEndpoint $syncHash.EXOApiEndpoint -AccessToken $syncHash.EXOAccessToken)

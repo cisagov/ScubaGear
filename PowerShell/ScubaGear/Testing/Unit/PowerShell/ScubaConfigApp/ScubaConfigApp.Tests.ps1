@@ -1,6 +1,22 @@
 using module '..\..\..\..\Modules\ScubaConfigApp\ScubaConfigApp.psm1'
+using module '..\..\..\..\Modules\ScubaConfig\ScubaConfig.psm1'
 
 InModuleScope ScubaConfigApp {
+
+    Describe -tag "Config" -name 'App launchers use shared ScubaConfig environments' {
+        It '<Command> accepts supported environments case-insensitively and rejects others' -ForEach @(
+            @{ Command = 'Start-SCuBAConfigApp' }
+            @{ Command = 'Start-SCuBAConfigAnalyzer' }
+        ) {
+            $parameter = (Get-Command $Command).Parameters['M365Environment']
+            $validator = $parameter.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateScriptAttribute] }
+            $parameter.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | Should -BeNullOrEmpty
+            foreach ($environment in [ScubaConfig]::GetSupportedEnvironments()) {
+                [bool]($environment.ToUpperInvariant() | ForEach-Object $validator.ScriptBlock) | Should -BeTrue
+            }
+            [bool]('unsupported' | ForEach-Object $validator.ScriptBlock) | Should -BeFalse
+        }
+    }
 
     Describe -tag "Config" -name 'ScubaConfigApp JSON Configuration Validation' {
         BeforeAll {

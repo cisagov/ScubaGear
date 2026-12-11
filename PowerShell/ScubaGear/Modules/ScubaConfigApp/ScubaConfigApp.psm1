@@ -1,4 +1,6 @@
-﻿[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'Cross-module singleton required for MSAL session sharing')]
+﻿using module '..\ScubaConfig\ScubaConfig.psm1'
+
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'Cross-module singleton required for MSAL session sharing')]
 param()
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath '../Connection/ConnectHelpers.psm1') -Function Connect-GraphHelper, Disconnect-ScubaGraph, Get-ScubaGraphContext, Invoke-ScubaGraphRequest -Force
 
@@ -160,8 +162,9 @@ Function Start-SCuBAConfigApp {
         [switch]$Online,
 
         [Parameter(Mandatory = $false,ParameterSetName = 'Online')]
-        [ValidateSet('commercial', 'dod', 'gcc', 'gcchigh')]
-        [string]$M365Environment = 'commercial',
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment = [ScubaConfig]::ScubaDefault('DefaultM365Environment'),
 
         [Parameter(Mandatory = $false,ParameterSetName = 'Online')]
         [string]$TenantName,
@@ -1876,8 +1879,9 @@ Function Start-SCuBAConfigAnalyzer {
         [ValidateScript({ Test-Path $_ -PathType Leaf })]
         [string]$ResultsPath,
 
-        [ValidateSet('commercial', 'dod', 'gcc', 'gcchigh')]
-        [string]$M365Environment = 'commercial',
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment = [ScubaConfig]::ScubaDefault('DefaultM365Environment'),
 
         # Non-interactive (app-only) Microsoft Graph auth: provide all three to connect with a
         # certificate instead of an interactive browser sign-in.
