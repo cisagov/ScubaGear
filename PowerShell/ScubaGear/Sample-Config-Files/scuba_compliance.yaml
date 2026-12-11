@@ -13,6 +13,7 @@ ProductNames:
   - powerplatform
   - sharepoint
   - teams
+  - powerbi
 
 # This parameter is used to authenticate to the different commercial/government environments.
 # See https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/parameters.md#m365environment
