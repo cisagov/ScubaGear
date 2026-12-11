@@ -766,7 +766,7 @@ function Get-ScubaGearDependencyStatus {
             Write-Verbose -Message "Using RequiredModulesPath $RequiredModulesPath passed from the caller."
             $ModuleList = Get-ScubaRequiredModuleList -RequiredModulesPath $RequiredModulesPath
         } else {
-        $ModuleList = Get-ScubaRequiredModuleList
+            $ModuleList = Get-ScubaRequiredModuleList
         }
     } else {
         if ($RequiredModulesPath) {
@@ -902,8 +902,12 @@ function Remove-ScubaModuleVersion {
         PSCustomObject with Removed (bool) and Warning (string, or $null on success).
 
     .NOTES
-        Internal helper used by Reset-ScubaGearDependencies. The caller is responsible for the
-        ShouldProcess gate.
+        Exported command. Deletes the specified version immediately. There is no
+        -WhatIf or -Confirm prompt, and ModuleName is not limited to ScubaGear
+        dependencies. Reset-ScubaGearDependencies calls this command only after
+        its own ShouldProcess check.
+        SupportsShouldProcess and a module-name safeguard are deferred to a
+        follow-up issue.
     #>
     [CmdletBinding()]
     param(
