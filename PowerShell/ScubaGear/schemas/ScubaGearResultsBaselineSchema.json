@@ -839,8 +839,8 @@
         "notes": "Prevents adversaries from registering their own MFA devices by requiring a managed device for registration actions. This is a SHOULD requirement."
       },
       {
-        "id": "MS.AAD.3.9v1",
-        "name": "Device code authentication SHOULD be blocked",
+        "id": "MS.AAD.3.9v2",
+        "name": "Device code authentication SHALL be blocked",
         "exclusionField": "CapExclusions",
         "apiPermissionRef": "Get-MgBetaIdentityConditionalAccessPolicy",
         "validationLogic": {
@@ -948,7 +948,7 @@
           "10. Click 'Create'",
           "11. After testing, change policy from 'Report-only' to 'On'"
         ],
-        "notes": "Device code flow has been abused for phishing campaigns. This is a SHOULD requirement. See: https://aka.ms/devicecodeflowphishing"
+        "notes": "Device code flow has been abused for phishing campaigns. This is a SHALL requirement and a BOD 25-01 requirement. See: https://aka.ms/devicecodeflowphishing"
       },
       {
         "id": "MS.AAD.7.2v1",

@@ -133,7 +133,7 @@ Aad:
   MS.AAD.3.8v1: *CommonCapExclusions
 
   # Deviceflow block SHALL be enforced for all users.
-  MS.AAD.3.9v1: *CommonCapExclusions
+  MS.AAD.3.9v2: *CommonCapExclusions
 
   # Permanent active role assignments SHALL NOT be allowed for highly privileged roles.
   MS.AAD.7.4v1: &CommonRoleExclusions

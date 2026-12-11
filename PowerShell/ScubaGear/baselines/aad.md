@@ -426,16 +426,17 @@ Managed devices SHOULD be required to register MFA.
   - [T1098: Account Manipulation](https://attack.mitre.org/techniques/T1098/)
     - [T1098.005: Device Registration](https://attack.mitre.org/techniques/T1098/005/)
 
-#### MS.AAD.3.9v1
-Device code authentication SHOULD be blocked.
+#### MS.AAD.3.9v2
+Device code authentication SHALL be blocked.
 
+[![BOD 25-01 Requirement](https://img.shields.io/badge/BOD_25--01_Requirement-C41230)](https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services)
 [![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
 [![Configurable](https://img.shields.io/badge/Configurable-005288)](../../../docs/configuration/configuration.md#conditional-access-policy-exclusions)
 
-<!--Policy: MS.AAD.3.9v1; Criticality: SHOULD -->
+<!--Policy: MS.AAD.3.9v2; Criticality: SHALL -->
 <!--ExclusionType: CapExclusions-->
-- _Rationale:_ The device code authentication flow could be abused to compromise user accounts via phishing. Since most organizations using M365 don't need device code authentication, blocking it mitigates this risk.
-- _Last modified:_ February 2025
+- _Rationale:_ The device code authentication flow could be abused to compromise user accounts via phishing. Threat actors have run active device code phishing campaigns that trick users into entering a device code on a legitimate sign-in page, which gives the actor tokens for the user's account. Since most organizations using M365 don't need device code authentication, blocking it mitigates this risk.
+- _Last modified:_ December 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ CM-7
 - _MITRE ATT&CK TTP Mapping:_
   - [T1528: Steal Application Access Token](https://attack.mitre.org/techniques/T1528/)
@@ -577,7 +578,7 @@ If Microsoft Authenticator is in use, configure Authenticator to display context
   Access controls > Grant > Grant Access > <b>Require device to be marked as compliant</b> and <b>Require Microsoft Entra ID hybrid joined device</b> > For multiple controls > <b>Require one of the selected controls</b>
 </pre>
 
-#### MS.AAD.3.9v1 Instructions
+#### MS.AAD.3.9v2 Instructions
 
 1. Create a Conditional Access policy to block device code flow:
 

@@ -2237,7 +2237,7 @@ test_GuestUserTypeExclusionNoExempt_Incorrect_V8 if {
 #--
 
 #
-# Policy MS.AAD.3.9v1
+# Policy MS.AAD.3.9v2
 #--
 test_Entra_3_9_Correct_V1 if {
     CAP := json.patch(ConditionalAccessPolicies,
@@ -2246,7 +2246,7 @@ test_Entra_3_9_Correct_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
 
     ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
-    TestResultContains("MS.AAD.3.9v1", Output, ReportDetailArrayStrs, true) == true
+    TestResultContains("MS.AAD.3.9v2", Output, ReportDetailArrayStrs, true) == true
 }
 
 test_Entra_3_9_User_Group_Exclusions_Correct_V1 if {
@@ -2256,12 +2256,12 @@ test_Entra_3_9_User_Group_Exclusions_Correct_V1 if {
                 {"op": "add", "path": "Conditions/Users/ExcludeGroups", "value": ["SpecialGroup1", "SpecialGroup2"]}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.Users as ["SpecialPerson1", "SpecialPerson2"]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.Groups as ["SpecialGroup1", "SpecialGroup2"]
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.Users as ["SpecialPerson1", "SpecialPerson2"]
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.Groups as ["SpecialGroup1", "SpecialGroup2"]
 
     ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
-    TestResultContains("MS.AAD.3.9v1", Output, ReportDetailArrayStrs, true) == true
+    TestResultContains("MS.AAD.3.9v2", Output, ReportDetailArrayStrs, true) == true
 }
 
 test_Entra_3_9_User_Exclusions_Incorrect_V1 if {
@@ -2270,8 +2270,8 @@ test_Entra_3_9_User_Exclusions_Incorrect_V1 if {
                 {"op": "add", "path": "Conditions/Users/ExcludeUsers", "value": ["SpecialPerson1", "SpecialPerson2"]}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.Users as ["SpecialPerson1", "SomeOtherPerson"]
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.Users as ["SpecialPerson1", "SomeOtherPerson"]
 
     ReportDetailStr := concat("", [
         "0 conditional access policy(s) found that meet(s) all requirements.",
@@ -2282,7 +2282,7 @@ test_Entra_3_9_User_Exclusions_Incorrect_V1 if {
         "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
         "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
     ])
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 test_Entra_3_9_Group_Exclusions_Incorrect_V1 if {
@@ -2291,8 +2291,8 @@ test_Entra_3_9_Group_Exclusions_Incorrect_V1 if {
                 {"op": "add", "path": "Conditions/Users/ExcludeGroups", "value": ["SpecialGroup1", "SpecialGroup2"]}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.Users as ["SomeOtherGroup", "SpecialGroup2"]
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.Users as ["SomeOtherGroup", "SpecialGroup2"]
 
     ReportDetailStr := concat("", [
         "0 conditional access policy(s) found that meet(s) all requirements.",
@@ -2303,7 +2303,7 @@ test_Entra_3_9_Group_Exclusions_Incorrect_V1 if {
         "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
         "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
         ])
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 test_Entra_3_9_Report_Only_Incorrect_V1 if {
@@ -2315,7 +2315,7 @@ test_Entra_3_9_Report_Only_Incorrect_V1 if {
 
     ReportDetailStr :=
         "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 test_Entra_3_9_Policy_Missing_Incorrect_V1 if {
@@ -2323,7 +2323,7 @@ test_Entra_3_9_Policy_Missing_Incorrect_V1 if {
 
     ReportDetailStr :=
         "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 test_Entra_3_9_Role_Exclusion_Incorrect_V1 if {
@@ -2334,7 +2334,7 @@ test_Entra_3_9_Role_Exclusion_Incorrect_V1 if {
 
     ReportDetailStr :=
         "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 test_Entra_3_9_Application_Exclusion_Incorrect_V1 if {
@@ -2345,7 +2345,7 @@ test_Entra_3_9_Application_Exclusion_Incorrect_V1 if {
 
     ReportDetailStr :=
         "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 # tests for Application exclusions
@@ -2355,11 +2355,11 @@ test_AppExclusionConditions_Correct_V8 if {
                 {"op": "add", "path": "Conditions/Applications/ExcludeApplications", "value": ["Office365"]}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.Applications as ["Office365"]
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.Applications as ["Office365"]
 
     ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
-    TestResultContains("MS.AAD.3.9v1", Output, ReportDetailArrayStrs, true) == true
+    TestResultContains("MS.AAD.3.9v2", Output, ReportDetailArrayStrs, true) == true
 }
 
 # tests for guest user type exclusions
@@ -2373,8 +2373,8 @@ test_GuestUserTypeExclusionConditions_Correct_V9 if {
                 }}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"] as ScubaConfig
-                        with input.scuba_config.Aad["MS.AAD.3.9v1"].CapExclusions.GuestUserTypes as [
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.3.9v2"].CapExclusions.GuestUserTypes as [
                             "b2bCollaborationGuest",
                             "internalGuest"
                         ]
@@ -2387,7 +2387,7 @@ test_GuestUserTypeExclusionConditions_Correct_V9 if {
         "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
         "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
     ])
-    TestResultContains("MS.AAD.3.9v1", Output, ReportDetailStr, true) == true
+    TestResultContains("MS.AAD.3.9v2", Output, ReportDetailStr, true) == true
 }
 
 test_GuestUserTypeExclusionNoExempt_Incorrect_V9 if {
@@ -2410,7 +2410,7 @@ test_GuestUserTypeExclusionNoExempt_Incorrect_V9 if {
         "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
         "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
     ])
-    TestResult("MS.AAD.3.9v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.9v2", Output, ReportDetailStr, false) == true
 }
 
 # Test for Windows Hello for Business
