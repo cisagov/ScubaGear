@@ -1,3 +1,5 @@
+using module '..\..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module -Name $PSScriptRoot/../../Utility/Utility.psm1 -Function Invoke-GraphDirectly
 Import-Module -Name $PSScriptRoot/AADRiskyPermissionsHelper.psm1 -Function Format-Credentials, Get-RiskyAppPermissionsJson
 
@@ -59,6 +61,7 @@ function Get-LegacyExchangeServicePrincipal {
     #>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
