@@ -77,7 +77,7 @@ function Get-ScubaRequiredModuleList {
     )
 
     if ('' -eq $RequiredModulesPath) {
-        # Since this method is called from the Support module, script root
+        # When this method is called from the Support module, script root
         # points to the Support module location. Use script root rather than
         # Get-Module as this may be called by a script that only imports the
         # function and not the whole module.
