@@ -27,6 +27,44 @@ InModuleScope 'Support' {
                 $result.Count | Should -Be ($script:RealModuleList.Count + 1)
                 $result[0].ModuleName | Should -Be 'PowerShellGet'
             }
+
+            Context "RequiredModulesPath" {
+                BeforeAll {
+                    $script:RequiredModulesDirectory = Join-Path $TestDrive 'required-modules'
+                    New-Item -ItemType Directory -Path $script:RequiredModulesDirectory | Out-Null
+                    $script:RequiredModulesFile = Join-Path $script:RequiredModulesDirectory 'RequiredVersions.ps1'
+                    @'
+$ModuleList = @(
+    @{
+        ModuleName = 'ExampleOnlyModule'
+        ModuleVersion = [version]'1.0.0'
+        MaximumVersion = [version]'1.2.0'
+        Purpose = 'Unit test fixture'
+    }
+)
+'@ | Set-Content -Path $script:RequiredModulesFile -Encoding utf8
+                }
+
+                It "Should load modules from a directory path" {
+                    $result = Get-ScubaRequiredModuleList -RequiredModulesPath $script:RequiredModulesDirectory
+
+                    $result.ModuleName | Should -Be 'ExampleOnlyModule'
+                    $result.ModuleVersion | Should -Be ([version]'1.0.0')
+                }
+
+                It "Should load modules from a direct file path" {
+                    $result = Get-ScubaRequiredModuleList -RequiredModulesPath $script:RequiredModulesFile
+
+                    $result.ModuleName | Should -Be 'ExampleOnlyModule'
+                    $result.MaximumVersion | Should -Be ([version]'1.2.0')
+                }
+
+                It "Should throw when the path does not exist" {
+                    $missingPath = Join-Path $TestDrive 'does-not-exist'
+                    { Get-ScubaRequiredModuleList -RequiredModulesPath $missingPath } |
+                        Should -Throw '*Unable to find RequiredVersions.ps1*'
+                }
+            }
         }
 
         Context "Get-ScubaModuleDependencyStatus" {
@@ -325,6 +363,22 @@ InModuleScope 'Support' {
                 Should -Invoke -CommandName Write-Information -Times 0 -ParameterFilter {
                     $MessageData -like "*Reset-ScubaGearDependencies*"
                 }
+            }
+
+            It "Should ignore RequiredModulesPath when ModuleList is also provided" {
+                Mock Get-Module { return $null }
+                Mock Write-Warning { }
+                Mock Get-ScubaRequiredModuleList {
+                    throw 'RequiredModulesPath should be ignored when ModuleList is provided.'
+                }
+
+                $statuses = Get-ScubaGearDependencyStatus -ModuleList $script:RealModuleList -RequiredModulesPath 'C:\ignored\RequiredVersions.ps1'
+
+                $statuses.Count | Should -Be ($script:RealModuleList.Count + 2)
+                Should -Invoke -CommandName Write-Warning -Times 1 -ParameterFilter {
+                    $Message -eq 'RequiredModulesPath was provided, but is ignored because ModuleList was provided.'
+                }
+                Should -Invoke -CommandName Get-ScubaRequiredModuleList -Times 0
             }
         }
 
