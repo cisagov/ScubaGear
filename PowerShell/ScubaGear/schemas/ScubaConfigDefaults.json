@@ -37,7 +37,7 @@
     "OutCsvFileName": "ScubaResults",
     "OutActionPlanFileName": "ActionPlan",
     "NumberOfUUIDCharactersToTruncate": 18,
-    "OPAVersion": "1.23.0",
+    "OPAVersion": "1.23.2",
     "PreferredDnsResolvers": [],
     "SkipDoH": false
   },
