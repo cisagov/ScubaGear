@@ -250,7 +250,7 @@ Guest and external users detected as high or medium risk SHALL be blocked.
 
 ### Implementation
 
-Before enabling the policies in this section, confirm that Microsoft Entra ID P2 licenses are assigned to all users who should be protected, not only to administrators or other specific groups. In the **Microsoft Entra admin center**, go to **Billing** > **Licenses** > **All products**, select each product that includes Microsoft Entra ID P2, and compare the number of assigned licenses with the number of users. Assign licenses to the remaining users directly or by using group-based licensing. ScubaGear reports a warning when fewer enabled member users are assigned a license that includes P2 than there are enabled member users.
+Before enabling the policies in this section, confirm that Microsoft Entra ID P2 licenses are assigned to all users who should be protected, not only to administrators or other specific groups. In the **Microsoft Entra admin center**, go to **Billing** > **Licenses** > **All products**, select each product that includes Microsoft Entra ID P2, and compare the number of assigned licenses with the number of users. Assign licenses to the remaining users directly or by using group-based licensing, and make sure the Microsoft Entra ID P2 service plan is turned on in each assignment (it can be switched off in the license options). ScubaGear reports a warning when fewer enabled member users are assigned a license with the P2 service plan turned on than there are enabled member users.
 
 ####  MS.AAD.2.1v2 Instructions
 
