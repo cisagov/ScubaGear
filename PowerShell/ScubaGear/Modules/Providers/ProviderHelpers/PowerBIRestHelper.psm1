@@ -1,16 +1,21 @@
+using module '..\..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../../Utility/Utility.psm1") -Function Invoke-ScubaRestMethod, Get-ScubaGearRestEndpoint, Get-ScubaGearServiceEndpoint, Get-ScubaGearOAuthScope, Get-ScubaRestRetryDefaults
 
 function Get-PowerBIBaseUrl {
     <#
     .SYNOPSIS
         Returns the Power BI Admin API base URL for the given M365 environment.
+    .PARAMETER M365Environment
+        The M365 environment (commercial, gcc, gcchigh, dod).
     .FUNCTIONALITY
         Internal
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
 
@@ -21,13 +26,16 @@ function Get-PowerBIScope {
     <#
     .SYNOPSIS
         Returns the OAuth2 scope for Power BI API access.
+    .PARAMETER M365Environment
+        The M365 environment (commercial, gcc, gcchigh, dod).
     .FUNCTIONALITY
         Internal
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
     return Get-ScubaGearOAuthScope -Product powerbi -Environment $M365Environment
