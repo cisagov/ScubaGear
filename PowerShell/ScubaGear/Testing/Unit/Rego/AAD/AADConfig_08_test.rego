@@ -151,10 +151,10 @@ test_B2BUnsupportedCloud_Manual if {
 
 test_B2BUnrestricted_Incorrect if {
     Policy := {"PolicyId": null, "Mode": "Unrestricted", "AllowedDomains": [], "BlockedDomains": []}
+    Details := "Guest invitations are allowed to any domain. Configure an allow list of agency-authorized domains."
     every Environment in ["commercial", "gcc", "gcchigh"] {
         Output := aad.tests with input.b2b_management_policy as [Policy]
             with input.scuba_config.M365Environment as Environment
-        Details := "Guest invitations are allowed to any domain. Configure an allow list of agency-authorized domains."
         TestResult("MS.AAD.8.3v1", Output, Details, false)
         Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
         count(Results) == 1
