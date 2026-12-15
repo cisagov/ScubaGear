@@ -379,7 +379,7 @@
                                "PolicyName":  "MS.AAD.3.9v1 Device code authentication SHOULD be blocked"
                            }
                        ],
-        "PolicyId":  "MS.AAD.3.9v1",
+        "PolicyId":  "MS.AAD.3.9v2",
         "ReportDetails":  "0 conditional access policy(s) found that meet(s) all requirements. \u003cbr/\u003e\u003cbr/\u003e\u003cstrong\u003eNear miss: \u003c/strong\u003e MS.AAD.3.9v1 Device code authentication SHOULD be blocked would pass if the config file is updated to include: user exclusions, group exclusions. \u003ca href=\u0027#caps\u0027\u003eView all CA policies\u003c/a\u003e. \u003ca href=\"https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md\" target=\"_blank\"\u003eRun the Start-SCuBAConfigAnalyzer cmdlet\u003c/a\u003e and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file.",
         "RequirementMet":  false
     },

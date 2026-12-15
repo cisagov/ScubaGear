@@ -395,7 +395,7 @@
                                          "ResolutionDate":  null
                                      },
                                      {
-                                         "Control ID":  "MS.AAD.3.9v1",
+                                         "Control ID":  "MS.AAD.3.9v2",
                                          "Requirement":  "Device code authentication SHOULD be blocked.<div class='policy-indicators'><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/PowerShell/ScubaGear/baselines/aad.md#key-terminology' target='_blank' class='indicator indicator-automated' title='Automated Check'>Automated Check</a><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/docs/configuration/configuration.md#conditional-access-policy-exclusions' target='_blank' class='indicator indicator-configurable' title='Configurable'>Configurable</a></div>",
                                          "Result":  "Warning",
                                          "Criticality":  "Should",
