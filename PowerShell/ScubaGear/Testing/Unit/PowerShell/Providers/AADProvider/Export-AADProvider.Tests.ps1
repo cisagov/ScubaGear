@@ -107,6 +107,15 @@ InModuleScope -ModuleName ExportAADProvider {
                         return [pscustomobject]@{}
                     })
 
+                    $this.AddMockCommand("Get-AADB2BManagementPolicy", {
+                        return [pscustomobject]@{
+                            PolicyId = 'test-b2b-policy'
+                            Mode = 'AllowList'
+                            AllowedDomains = @('partner.example')
+                            BlockedDomains = @()
+                        }
+                    })
+
                     $this.AddMockCommand("Get-MgPolicyDefaultAppManagementPolicy", {
                         return [pscustomobject]@{
                             ApplicationRestrictions = @{
@@ -276,6 +285,56 @@ InModuleScope -ModuleName ExportAADProvider {
             $Json = Export-AADProvider
             $Json | Should -Match '"default_app_management_policy":'
             $Json | Should -Match '"app_management_policies":'
+        }
+
+        It "exports the normalized B2B policy and its tracked command for GCC" {
+            $Json = Export-AADProvider -M365Environment gcc
+            $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+            $ParsedJson.b2b_management_policy.Count | Should -Be 1
+            $ParsedJson.b2b_management_policy[0].AllowedDomains | Should -Be @('partner.example')
+            $ParsedJson.aad_successful_commands | Should -Contain 'Get-AADB2BManagementPolicy'
+        }
+
+        It "exports unrestricted GCC High invitations with a successful collection dependency" {
+            $MockCommandTracker.AddMockCommand("Get-AADB2BManagementPolicy", {
+                return [pscustomobject]@{
+                    PolicyId = $null
+                    Mode = 'Unrestricted'
+                    AllowedDomains = @()
+                    BlockedDomains = @()
+                }
+            })
+            try {
+                $CallsBefore = @($MockCommandTracker.SuccessfulCommands | Where-Object { $_ -eq 'Get-AADB2BManagementPolicy' }).Count
+                $Json = Export-AADProvider -M365Environment gcchigh
+                $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+                $ParsedJson.b2b_management_policy.Count | Should -Be 1
+                $ParsedJson.b2b_management_policy[0].Mode | Should -Be 'Unrestricted'
+                @($MockCommandTracker.SuccessfulCommands | Where-Object { $_ -eq 'Get-AADB2BManagementPolicy' }).Count | Should -Be ($CallsBefore + 1)
+            }
+            finally {
+                $MockCommandTracker.AddMockCommand("Get-AADB2BManagementPolicy", {
+                    return [pscustomobject]@{
+                        PolicyId = 'test-b2b-policy'
+                        Mode = 'AllowList'
+                        AllowedDomains = @('partner.example')
+                        BlockedDomains = @()
+                    }
+                })
+            }
+        }
+
+        It "does not collect B2B policy data in <Environment>" -ForEach @(
+            @{ Environment = 'dod' }
+        ) {
+            $CallsBefore = @($MockCommandTracker.SuccessfulCommands | Where-Object { $_ -eq 'Get-AADB2BManagementPolicy' }).Count
+            $Json = Export-AADProvider -M365Environment $Environment
+            $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+            $ParsedJson.b2b_management_policy.Count | Should -Be 0
+            @($MockCommandTracker.SuccessfulCommands | Where-Object { $_ -eq 'Get-AADB2BManagementPolicy' }).Count | Should -Be $CallsBefore
         }
 
         It "exports group_members as an empty object when no group membership is read" {

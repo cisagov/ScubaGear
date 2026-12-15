@@ -79,12 +79,119 @@ test_AllowInvitesFrom_Incorrect if {
 #
 # Policy MS.AAD.8.3v1
 #--
-test_NotImplemented_Correct if {
+test_B2BAllowList_Correct if {
+    Output := aad.tests with input.b2b_management_policy as [B2BManagementPolicy]
+        with input.scuba_config.M365Environment as "gcc"
+    Details := "Guest invitations are restricted to these domains: partner.example. Verify that each domain is authorized by the agency for legitimate business purposes."
+    TestResult("MS.AAD.8.3v1", Output, Details, true)
+    Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+    count(Results) == 1
+    Results[0].Commandlet == ["Get-AADB2BManagementPolicy"]
+    Results[0].ActualValue == B2BManagementPolicy
+}
+
+test_B2BBlockList_Incorrect if {
+    Policy := object.union(B2BManagementPolicy, {
+        "Mode": "BlockList",
+        "AllowedDomains": [],
+        "BlockedDomains": ["blocked.example"],
+    })
+    Output := aad.tests with input.b2b_management_policy as [Policy]
+        with input.scuba_config.M365Environment as "commercial"
+    Details := "Guest invitations use a block list, which permits other domains. Configure an allow list of agency-authorized domains."
+    TestResult("MS.AAD.8.3v1", Output, Details, false)
+    Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+    count(Results) == 1
+    Results[0].Criticality == "Should"
+}
+
+test_B2BInvalidData_NeverPasses if {
+    every Policies in [
+        [],
+        [B2BManagementPolicy, B2BManagementPolicy],
+        [{"Mode": "AllowList", "AllowedDomains": [], "BlockedDomains": []}],
+        [{"Mode": "AllowList", "AllowedDomains": ["*"], "BlockedDomains": []}],
+        [{"Mode": "AllowList", "AllowedDomains": ["partner.example"], "BlockedDomains": ["blocked.example"]}],
+        [{"Mode": "AllowList", "AllowedDomains": "partner.example", "BlockedDomains": []}],
+        [{"Mode": "Unknown", "AllowedDomains": ["partner.example"], "BlockedDomains": []}],
+        [{"Mode": "Unrestricted", "AllowedDomains": ["partner.example"], "BlockedDomains": []}],
+    ] {
+        Output := aad.tests with input.b2b_management_policy as Policies
+            with input.scuba_config.M365Environment as "commercial"
+        Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+        count(Results) == 1
+        Results[0].RequirementMet == false
+        Results[0].Criticality == "Should/Not-Implemented"
+        Results[0].Commandlet == ["Get-AADB2BManagementPolicy"]
+    }
+}
+
+test_B2BMissingData_RetainsCollectionDependency if {
+    Output := aad.tests with input as {}
+    Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+    count(Results) == 1
+    Results[0].RequirementMet == false
+    Results[0].Commandlet == ["Get-AADB2BManagementPolicy"]
+}
+
+test_B2BUnsupportedCloud_Manual if {
     PolicyId := "MS.AAD.8.3v1"
 
-    Output := aad.tests with input as { }
+    every Environment in ["dod"] {
+        Output := aad.tests with input.b2b_management_policy as [B2BManagementPolicy]
+            with input.scuba_config.M365Environment as Environment
+        TestResult(PolicyId, Output, NotCheckedDetails(PolicyId), false)
+        Results := [Result | some Result in Output; Result.PolicyId == PolicyId]
+        count(Results) == 1
+        Results[0].Commandlet == []
+        Results[0].Criticality == "Should/Not-Implemented"
+    }
 
-    ReportDetailString := NotCheckedDetails(PolicyId)
-    TestResult(PolicyId, Output, ReportDetailString, false) == true
+}
+
+test_B2BUnrestricted_Incorrect if {
+    Policy := {"PolicyId": null, "Mode": "Unrestricted", "AllowedDomains": [], "BlockedDomains": []}
+    every Environment in ["commercial", "gcc", "gcchigh"] {
+        Output := aad.tests with input.b2b_management_policy as [Policy]
+            with input.scuba_config.M365Environment as Environment
+        Details := "Guest invitations are allowed to any domain. Configure an allow list of agency-authorized domains."
+        TestResult("MS.AAD.8.3v1", Output, Details, false)
+        Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+        count(Results) == 1
+        Results[0].Criticality == "Should"
+        Results[0].Commandlet == ["Get-AADB2BManagementPolicy"]
+        Results[0].ActualValue == Policy
+    }
+}
+
+test_B2BGccHighNonemptyPolicy_MatchesOtherClouds if {
+    every Policy in [
+        B2BManagementPolicy,
+        {"Mode": "BlockList", "AllowedDomains": [], "BlockedDomains": ["blocked.example"]},
+    ] {
+        GccHighOutput := aad.tests with input.b2b_management_policy as [Policy]
+            with input.scuba_config.M365Environment as "gcchigh"
+        GccHighResults := [Result | some Result in GccHighOutput; Result.PolicyId == "MS.AAD.8.3v1"]
+        count(GccHighResults) == 1
+        GccHighResults[0].RequirementMet == (Policy.Mode == "AllowList")
+        GccHighResults[0].Criticality == "Should"
+        GccHighResults[0].Commandlet == ["Get-AADB2BManagementPolicy"]
+        every Environment in ["commercial", "gcc"] {
+            Output := aad.tests with input.b2b_management_policy as [Policy]
+                with input.scuba_config.M365Environment as Environment
+            Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+            Results == GccHighResults
+        }
+    }
+}
+
+test_B2BGccHighCollectionFailure_NotUnrestricted if {
+    Output := aad.tests with input.b2b_management_policy as []
+        with input.scuba_config.M365Environment as "gcchigh"
+    Results := [Result | some Result in Output; Result.PolicyId == "MS.AAD.8.3v1"]
+    count(Results) == 1
+    Results[0].RequirementMet == false
+    Results[0].Criticality == "Should/Not-Implemented"
+    Results[0].Commandlet == ["Get-AADB2BManagementPolicy"]
 }
 #--

@@ -1231,7 +1231,7 @@ Only users with the "Guest Inviter" role SHOULD be able to invite guest users.
 #### MS.AAD.8.3v1
 Guest invites SHOULD only be allowed to be sent to specific external domains that have been authorized by the agency for legitimate business purposes.
 
-[![Manual](https://img.shields.io/badge/Manual-046B9A)](#msaad83v1-instructions)
+[![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
 
 <!--Policy: MS.AAD.8.3v1; Criticality: SHOULD -->
 - _Rationale:_ Limiting which domains can be invited to create guest accounts in the tenant helps reduce the risk of users from unauthorized external organizations gaining access.
@@ -1274,6 +1274,8 @@ Guest invites SHOULD only be allowed to be sent to specific external domains tha
 4. Click **Save**.
 
 #### MS.AAD.8.3v1 Instructions
+
+ScubaGear checks the configured invitation domain allow list in commercial, GCC, and GCC High tenants using the beta legacy policies API. Verify that every listed domain is authorized by the agency for legitimate business purposes. A successfully retrieved empty policy collection is reported as unrestricted invitations (Warning). DoD configurations still require manual verification because automation has not been validated in that environment. If policy retrieval or parsing fails, including when a nonempty collection has no active B2B policy or recognizable domain list, ScubaGear reports an error rather than assuming compliance or unrestricted access; verify the setting manually.
 
 1. Open the **Microsoft Entra admin center**.
 

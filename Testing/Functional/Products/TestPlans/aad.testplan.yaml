@@ -1647,8 +1647,83 @@ TestPlan:
   - PolicyId: MS.AAD.8.3v1
     TestDriver: ScubaCached
     Tests:
-      - TestDescription: MS.AAD.8.3v1 Not Checked
-        Preconditions: []
+      - TestDescription: MS.AAD.8.3v1 Compliant - Invitations use a specific domain allow list
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "commercial"
+                aad_successful_commands: ["Get-AADB2BManagementPolicy"]
+                b2b_management_policy:
+                  - PolicyId: "test-b2b-policy"
+                    Mode: "AllowList"
+                    AllowedDomains: ["partner.example"]
+                    BlockedDomains: []
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.8.3v1 Non-Compliant - Invitations use a block list
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "commercial"
+                aad_successful_commands: ["Get-AADB2BManagementPolicy"]
+                b2b_management_policy:
+                  - PolicyId: "test-b2b-policy"
+                    Mode: "BlockList"
+                    AllowedDomains: []
+                    BlockedDomains: ["blocked.example"]
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.8.3v1 Compliant - GCC High invitations use a specific domain allow list
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "gcchigh"
+                aad_successful_commands: ["Get-AADB2BManagementPolicy"]
+                b2b_management_policy:
+                  - PolicyId: "test-b2b-policy"
+                    Mode: "AllowList"
+                    AllowedDomains: ["partner.example"]
+                    BlockedDomains: []
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.8.3v1 Non-Compliant - GCC High invitations use a block list
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "gcchigh"
+                aad_successful_commands: ["Get-AADB2BManagementPolicy"]
+                b2b_management_policy:
+                  - PolicyId: "test-b2b-policy"
+                    Mode: "BlockList"
+                    AllowedDomains: []
+                    BlockedDomains: ["blocked.example"]
+        Postconditions: []
+        ExpectedResult: false
+      - TestDescription: MS.AAD.8.3v1 Not Checked - Unsupported cloud
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "dod"
+                b2b_management_policy: []
         Postconditions: []
         IsNotChecked: true
+        ExpectedResult: false
+      - TestDescription: MS.AAD.8.3v1 Non-Compliant - GCC High allows invitations to any domain
+        Preconditions:
+          - Command: UpdateProviderExport
+            Splat:
+              updates:
+                scuba_config.M365Environment: "gcchigh"
+                aad_successful_commands: ["Get-AADB2BManagementPolicy"]
+                b2b_management_policy:
+                  - PolicyId: null
+                    Mode: "Unrestricted"
+                    AllowedDomains: []
+                    BlockedDomains: []
+        Postconditions: []
         ExpectedResult: false

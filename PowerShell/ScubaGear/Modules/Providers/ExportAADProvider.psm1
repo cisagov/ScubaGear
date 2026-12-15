@@ -99,6 +99,11 @@ function Export-AADProvider {
     # Provides data for policies such as user consent and guest user access.
     $AuthZPolicies = ConvertTo-Json @($Tracker.TryCommand("Get-MgBetaPolicyAuthorizationPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
 
+    $B2BManagementPolicy = '[]'
+    if ($M365Environment -in @('commercial', 'gcc', 'gcchigh')) {
+        $B2BManagementPolicy = ConvertTo-Json -Depth 5 @($Tracker.TryCommand("Get-AADB2BManagementPolicy", @{"M365Environment"=$M365Environment}))
+    }
+
     # Provides data for admin consent workflow
     $DirectorySettings = ConvertTo-Json -Depth 10 @($Tracker.TryCommand("Get-MgBetaDirectorySetting", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
 
@@ -340,6 +345,7 @@ function Export-AADProvider {
     "group_members": $GroupMembershipJson,
     "cap_table_data": $CapTableData,
     "authorization_policies": $AuthZPolicies,
+    "b2b_management_policy": $B2BManagementPolicy,
     "privileged_users": $PrivilegedUsers,
     "privileged_service_principals": $PrivilegedServicePrincipalsJson,
     "privileged_roles": $PrivilegedRoles,

@@ -2,6 +2,13 @@ package aad_test
 import rego.v1
 import data.utils.aad.INT_MAX
 
+B2BManagementPolicy := {
+    "PolicyId": "test-b2b-policy",
+    "Mode": "AllowList",
+    "AllowedDomains": ["partner.example"],
+    "BlockedDomains": [],
+}
+
 ConditionalAccessPolicies := {
     "Conditions": {
         "Applications": {
