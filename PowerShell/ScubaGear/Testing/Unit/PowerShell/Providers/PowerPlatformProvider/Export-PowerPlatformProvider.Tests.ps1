@@ -11,6 +11,8 @@ InModuleScope -ModuleName ExportPowerPlatformProvider {
     Describe -Tag 'ExportPowerPlatformProvider' -Name "Export-PowerPlatformProvider" {
         BeforeAll {
             Mock Import-Module {}
+            function Write-ScubaLog {throw 'this will be mocked'}
+            Mock Write-ScubaLog {}
             class MockCommandTracker {
                 [string[]]$SuccessfulCommands = @()
                 [string[]]$UnSuccessfulCommands = @()

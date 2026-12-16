@@ -1,4 +1,5 @@
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath '../Connection/ConnectHelpers.psm1') -Function Invoke-ScubaGraphRequest
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'ScubaLogging.psm1') -Function Write-ScubaLog
 
 function Set-Utf8NoBom {
     <#
@@ -1223,13 +1224,20 @@ function Invoke-ScubaRestMethod {
                 continue
             }
 
-            if ($null -eq $WebResponse) {
-                Write-Information "No HTTP response object was returned.`nException Type: $($ErrorRecord.Exception.GetType().FullName)`nMessage       : $($ErrorRecord.Exception.Message)" -InformationAction Continue
-                throw
+            $DetailedHttpMessage = if ($null -eq $WebResponse) {
+                "No HTTP response object was returned.`nException Type: $($ErrorRecord.Exception.GetType().FullName)`nMessage       : $($ErrorRecord.Exception.Message)"
+            } else {
+                Get-HttpResponseDetails -HttpResponseObject $WebResponse -ErrorDetailsMessage $ErrorRecord.ErrorDetails.Message
             }
 
-            $DetailedHttpMessage = Get-HttpResponseDetails -HttpResponseObject $WebResponse -ErrorDetailsMessage $ErrorRecord.ErrorDetails.Message
-            Write-Information $DetailedHttpMessage -InformationAction Continue
+            # Callers surface the warning and remediation; keep raw diagnostics in the active log.
+            Write-ScubaLog -Message "REST request failed." -Level Info -Source "Invoke-ScubaRestMethod" -Data @{
+                Uri             = $Uri
+                Method          = $Method
+                StatusCode      = $StatusCode
+                Attempt         = $Attempt
+                ResponseDetails = $DetailedHttpMessage
+            } -Exception $ErrorRecord.Exception
             throw
         }
     }

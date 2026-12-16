@@ -324,6 +324,100 @@ InModuleScope Utility {
             }
         }
 
+        Context 'Failure diagnostics' {
+            BeforeAll {
+                Add-Type -AssemblyName System.Net.Http
+                Import-Module (Join-Path (Get-Module Utility).ModuleBase 'ScubaLogging.psm1') -Function Initialize-ScubaLogging, Stop-ScubaLogging
+            }
+
+            BeforeEach {
+                $script:RestLogDirectory = Join-Path $TestDrive ([guid]::NewGuid().ToString())
+                Initialize-ScubaLogging -LogPath $script:RestLogDirectory -DisableAutoReport
+                $script:CaughtRestError = $null
+            }
+
+            AfterEach {
+                Stop-ScubaLogging
+            }
+
+            It 'Logs the <Environment> Power BI response without printing it (<ResponseStyle>)' -ForEach @(
+                @{ Environment = 'gcchigh'; ResponseStyle = 'WebResponse' }
+                @{ Environment = 'dod'; ResponseStyle = 'HttpResponseMessage' }
+            ) {
+                $ResponseBody = '{"errorCode":"FeatureNotAvailable","message":"The feature is not available"}'
+                $Response = if ($ResponseStyle -eq 'WebResponse') {
+                    $FakeResponse = New-FakeHttpWebResponse -StatusCode 403
+                    $FakeResponse | Add-Member -MemberType ScriptMethod -Name GetResponseStream -Force -Value {
+                        return [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{"errorCode":"FeatureNotAvailable","message":"The feature is not available"}'))
+                    }
+                    $FakeResponse
+                } else {
+                    [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::Forbidden)
+                }
+                try {
+                    $Response.Headers.Add('x-ms-public-api-error-code', 'FeatureNotAvailable')
+                    $Response.Headers.Add('RequestId', 'test-request-id')
+                    $Failure = [System.Exception]::new('The remote server returned an error: (403) Forbidden.')
+                    $Failure | Add-Member -NotePropertyName Response -NotePropertyValue $Response
+                    $script:RestFailureRecord = [System.Management.Automation.ErrorRecord]::new(
+                        $Failure, 'PowerBIUpdateFailed', [System.Management.Automation.ErrorCategory]::InvalidOperation, $null)
+                    $script:RestFailureRecord.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($ResponseBody)
+                    Mock Invoke-RestMethod { throw $script:RestFailureRecord }
+                    $BaseUrl = Get-ScubaGearServiceEndpoint -Product powerbi -Environment $Environment
+                    $Endpoint = '/v1/admin/tenantsettings/AllowServicePrincipalsUseReadAdminAPIs/update'
+
+                    $ConsoleOutput = @(& {
+                        try {
+                            Invoke-ScubaRestMethod -BaseUrl $BaseUrl -Endpoint $Endpoint -Method POST -Body '{"enabled":true}' -AccessToken 'secret-token-not-for-log'
+                        } catch {
+                            $script:CaughtRestError = $_
+                        }
+                    } *>&1)
+
+                    $script:CaughtRestError.Exception | Should -Be $Failure
+                    $script:CaughtRestError.ErrorDetails.Message | Should -Be $ResponseBody
+                    $ConsoleOutput | Should -BeNullOrEmpty
+                    $LogContent = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $script:RestLogDirectory -Filter '*.log').FullName
+                    $LogEntry = $LogContent | Where-Object { $_ -like '    Data: *' } | ForEach-Object {
+                        $_.Substring('    Data: '.Length) | ConvertFrom-Json
+                    }
+                    $LogEntry.Uri | Should -Be "$BaseUrl$Endpoint"
+                    $LogEntry.Method | Should -Be 'POST'
+                    $LogEntry.StatusCode | Should -Be 403
+                    $LogEntry.ResponseDetails | Should -Match ([regex]::Escape($ResponseBody))
+                    $LogEntry.ResponseDetails | Should -Match 'RequestId: test-request-id'
+                    $LogContent | Out-String | Should -Not -Match 'secret-token-not-for-log'
+                    Should -Invoke Invoke-RestMethod -Times 1 -Exactly
+                }
+                finally {
+                    if ($Response -is [System.IDisposable]) {
+                        $Response.Dispose()
+                    }
+                }
+            }
+
+            It 'Logs failures without an HTTP response and preserves the original exception without console noise' {
+                $script:ConnectionFailure = [System.Net.WebException]::new('Unable to connect to the remote server')
+                Mock Invoke-RestMethod { throw $script:ConnectionFailure }
+
+                $ConsoleOutput = @(& {
+                    try {
+                        Invoke-ScubaRestMethod -BaseUrl 'https://example.test' -Endpoint '/x' -AccessToken 'tok'
+                    } catch {
+                        $script:CaughtRestError = $_
+                    }
+                } *>&1)
+
+                $script:CaughtRestError.Exception | Should -Be $script:ConnectionFailure
+                $ConsoleOutput | Should -BeNullOrEmpty
+                $LogContent = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $script:RestLogDirectory -Filter '*.log').FullName -Raw
+                $LogContent | Should -Match 'No HTTP response object was returned'
+                $LogContent | Should -Match 'Unable to connect to the remote server'
+                $LogContent | Should -Match 'System.Net.WebException'
+                Should -Invoke Invoke-RestMethod -Times 1 -Exactly
+            }
+        }
+
         Context 'Header, timeout, and body pass-through' {
             It 'Passes AdditionalHeaders, TimeoutSec, Method, and Body to Invoke-RestMethod' {
                 Mock -ModuleName Utility Invoke-RestMethod { return [pscustomobject]@{ result = 'ok' } }
