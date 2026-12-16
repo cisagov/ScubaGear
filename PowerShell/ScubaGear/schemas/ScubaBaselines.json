@@ -2255,7 +2255,7 @@
         "rationale": "Limiting which domains can be invited to create guest accounts in the tenant helps reduce the risk of users from unauthorized external organizations gaining access.",
         "criticality": "SHOULD",
         "lastModified": "June 2023",
-        "implementation": "1. Open the **Microsoft Entra admin center**.\n\n2. Select **External Identities > External collaboration settings**.\n\n3. Under **Collaboration restrictions**, select **Allow invitations\n    only to the specified domains (most restrictive)**.\n\n4. Select **Target domains** and enter the names of the external domains authorized by the agency for guest user access.\n\n5. Click **Save**.",
+        "implementation": "ScubaGear checks the configured invitation domain allow list in commercial, GCC, and GCC High tenants using the beta legacy policies API. Verify that every listed domain is authorized by the agency for legitimate business purposes. A successfully retrieved empty policy collection is reported as unrestricted invitations (Warning). DoD configurations still require manual verification because automation has not been validated in that environment. If policy retrieval or parsing fails, including when a nonempty collection has no active B2B policy or recognizable domain list, ScubaGear reports an error rather than assuming compliance or unrestricted access; verify the setting manually.\n\n1. Open the **Microsoft Entra admin center**.\n\n2. Select **External Identities > External collaboration settings**.\n\n3. Under **Collaboration restrictions**, select **Allow invitations\n    only to the specified domains (most restrictive)**.\n\n4. Select **Target domains** and enter the names of the external domains authorized by the agency for guest user access.\n\n5. Click **Save**.",
         "mitreMapping": [
           {
             "Name": "T1078: Valid Accounts",
@@ -2281,9 +2281,9 @@
         ],
         "badges": [
           {
-            "label": "Manual",
-            "linkUrl": "#msaad83v1-instructions",
-            "color": "046B9A"
+            "label": "Automated Check",
+            "linkUrl": "#key-terminology",
+            "color": "5E9732"
           }
         ]
       },

@@ -2289,7 +2289,80 @@ tests contains {
 # MS.AAD.8.3v1
 #--
 
-# At this time we are unable to test for X because of Y
+B2BUnsupportedEnvironment if {
+    input.scuba_config.M365Environment == "dod"
+}
+
+B2BManagementPolicies := object.get(input, "b2b_management_policy", [])
+
+B2BManagementPolicy := Policy if {
+    is_array(B2BManagementPolicies)
+    count(B2BManagementPolicies) == 1
+    Policy := B2BManagementPolicies[0]
+    is_array(Policy.AllowedDomains)
+    is_array(Policy.BlockedDomains)
+    Policy.Mode in {"AllowList", "BlockList", "Unrestricted"}
+}
+
+default B2BAllowListValid := false
+
+B2BAllowListValid if {
+    B2BManagementPolicy.Mode == "AllowList"
+    count(B2BManagementPolicy.AllowedDomains) > 0
+    count(B2BManagementPolicy.BlockedDomains) == 0
+    every Domain in B2BManagementPolicy.AllowedDomains {
+        is_string(Domain)
+        regex.match(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`, Domain)
+    }
+}
+
+B2BBlockListValid if {
+    B2BManagementPolicy.Mode == "BlockList"
+    count(B2BManagementPolicy.AllowedDomains) == 0
+    count(B2BManagementPolicy.BlockedDomains) > 0
+}
+
+B2BReportDetails := concat("", [
+    "Guest invitations are restricted to these domains: ",
+    concat(", ", sort(B2BManagementPolicy.AllowedDomains)),
+    ". Verify that each domain is authorized by the agency for legitimate business purposes.",
+]) if B2BAllowListValid
+
+B2BReportDetails := "Guest invitations use a block list, which permits other domains. Configure an allow list of agency-authorized domains." if B2BBlockListValid
+
+B2BReportDetails := "Guest invitations are allowed to any domain. Configure an allow list of agency-authorized domains." if {
+    B2BManagementPolicy.Mode == "Unrestricted"
+    count(B2BManagementPolicy.AllowedDomains) == 0
+    count(B2BManagementPolicy.BlockedDomains) == 0
+}
+
+tests contains {
+    "PolicyId": "MS.AAD.8.3v1",
+    "Criticality": "Should",
+    "Commandlet": ["Get-AADB2BManagementPolicy"],
+    "ActualValue": B2BManagementPolicy,
+    "ReportDetails": B2BReportDetails,
+    "RequirementMet": B2BAllowListValid,
+} if {
+    not B2BUnsupportedEnvironment
+    B2BReportDetails
+}
+
+tests contains {
+    "PolicyId": "MS.AAD.8.3v1",
+    "Criticality": "Should/Not-Implemented",
+    "Commandlet": ["Get-AADB2BManagementPolicy"],
+    "ActualValue": B2BManagementPolicies,
+    "ReportDetails": concat(" ", [
+        "The effective B2B invitation restrictions could not be established. Verify collaboration restrictions manually.",
+        NotCheckedDetails("MS.AAD.8.3v1"),
+    ]),
+    "RequirementMet": false,
+} if {
+    not B2BUnsupportedEnvironment
+    not B2BReportDetails
+}
+
 tests contains {
     "PolicyId": "MS.AAD.8.3v1",
     "Criticality": "Should/Not-Implemented",
@@ -2297,6 +2370,8 @@ tests contains {
     "ActualValue": [],
     "ReportDetails": NotCheckedDetails("MS.AAD.8.3v1"),
     "RequirementMet": false
+} if {
+    B2BUnsupportedEnvironment
 }
 #--
 
