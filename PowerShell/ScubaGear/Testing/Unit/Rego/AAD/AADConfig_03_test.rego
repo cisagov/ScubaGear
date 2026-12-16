@@ -1925,19 +1925,45 @@ test_ExcludeGroupIncorrect_V1 if {
     TestResult("MS.AAD.3.7v1", Output, ReportDetailStr, false) == true
 }
 
-test_OperatorIncorrect_V1 if {
+test_ManagedDeviceAuth_OnlyCompliantDevice if {
     CAP := json.patch(ConditionalAccessPolicies,
-                [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["compliantDevice", "domainJoinedDevice"]},
-                {"op": "add", "path": "GrantControls/Operator", "value": ""}
+                [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["compliantDevice"]},
+                {"op": "replace", "path": "Conditions/Applications/IncludeUserActions", "value": []}
                 ])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
 
     ReportDetailStr := concat("", [
-        "0 conditional access policy(s) found that meet(s) all requirements. <a href='#caps'>View all CA policies</a>"
+        "1 conditional access policy(s) found that meet(s) all requirements:",
+        "<br/>Test Policy. <a href='#caps'>View all CA policies</a>"
     ])
 
-    TestResult("MS.AAD.3.7v1", Output, ReportDetailStr, false) == true
+    TestResult("MS.AAD.3.7v1", Output, ReportDetailStr, true) == true
+}
+
+test_ManagedDeviceAuth_OnlyDomainJoinedDevice if {
+    CAP := json.patch(ConditionalAccessPolicies,
+                [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["domainJoinedDevice"]},
+                {"op": "replace", "path": "Conditions/Applications/IncludeUserActions", "value": []}
+                ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+
+    ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
+    TestResultContains("MS.AAD.3.7v1", Output, ReportDetailArrayStrs, true) == true
+}
+
+test_ManagedDeviceAuth_OperatorIgnored if {
+    CAP := json.patch(ConditionalAccessPolicies,
+                [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["compliantDevice", "domainJoinedDevice"]},
+                {"op": "add", "path": "GrantControls/Operator", "value": "AND"},
+                {"op": "replace", "path": "Conditions/Applications/IncludeUserActions", "value": []}
+                ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+
+    ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
+    TestResultContains("MS.AAD.3.7v1", Output, ReportDetailArrayStrs, true) == true
 }
 test_RoleExclusions_Incorrect_V3 if {
     CAP := json.patch(ConditionalAccessPolicies,
@@ -2142,6 +2168,17 @@ test_Correct_OnlyCompliantDevice if {
 test_Correct_OnlyDomainJoinedDevice if {
     CAP := json.patch(ConditionalAccessPolicies,
                 [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["domainJoinedDevice"]}])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+
+    ReportDetailArrayStrs := ["conditional access policy(s) found that meet(s) all requirements:"]
+    TestResultContains("MS.AAD.3.8v1", Output, ReportDetailArrayStrs, true) == true
+}
+
+test_ManagedDeviceMFA_OperatorIgnored if {
+    CAP := json.patch(ConditionalAccessPolicies,
+                [{"op": "add", "path": "GrantControls/BuiltInControls", "value": ["compliantDevice"]},
+                {"op": "add", "path": "GrantControls/Operator", "value": "AND"}])
 
     Output := aad.tests with input.conditional_access_policies as [CAP]
 

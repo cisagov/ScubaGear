@@ -726,10 +726,17 @@
               }
             },
             "grantControls": {
-              "operator": "OR",
-              "builtInControls": [
-                "compliantDevice",
-                "domainJoinedDevice"
+              "anyOf": [
+                {
+                  "builtInControls": [
+                    "compliantDevice"
+                  ]
+                },
+                {
+                  "builtInControls": [
+                    "domainJoinedDevice"
+                  ]
+                }
               ]
             }
           }
@@ -794,10 +801,17 @@
               }
             },
             "grantControls": {
-              "operator": "OR",
-              "builtInControls": [
-                "compliantDevice",
-                "domainJoinedDevice"
+              "anyOf": [
+                {
+                  "builtInControls": [
+                    "compliantDevice"
+                  ]
+                },
+                {
+                  "builtInControls": [
+                    "domainJoinedDevice"
+                  ]
+                }
               ]
             }
           }

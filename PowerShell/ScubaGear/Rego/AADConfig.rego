@@ -1041,10 +1041,11 @@ ManagedDeviceAuthBaseCheck(policy) if {
     ###
 
     ### Conditional access checks specific to this policy
-    "compliantDevice" in policy.GrantControls.BuiltInControls
-    "domainJoinedDevice" in policy.GrantControls.BuiltInControls
-    Count(policy.GrantControls.BuiltInControls) == 2
-    policy.GrantControls.Operator == "OR"
+    Conditions := [
+        "compliantDevice" in policy.GrantControls.BuiltInControls,
+        "domainJoinedDevice" in policy.GrantControls.BuiltInControls,
+    ]
+    Count(FilterArray(Conditions, true)) > 0
 
     ### not a policy scoped to a specific user action
     Count(policy.Conditions.Applications.IncludeUserActions) == 0

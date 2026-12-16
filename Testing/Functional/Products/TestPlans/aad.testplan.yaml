@@ -536,6 +536,56 @@ TestPlan:
                     IncludeUserActions: []
         Postconditions: []
         ExpectedResult: true
+      - TestDescription: MS.AAD.3.7v1 Compliant case - require compliant device only for everyone
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: Automated Test 1 - DO NOT MODIFY
+              updates:
+                State: enabled
+                GrantControls.BuiltInControls:
+                  - "compliantDevice"
+                GrantControls.Operator: AND
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeRoles: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                    IncludeUserActions: []
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.3.7v1 Compliant case - require domain joined device only for everyone
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: Automated Test 1 - DO NOT MODIFY
+              updates:
+                State: enabled
+                GrantControls.BuiltInControls:
+                  - "domainJoinedDevice"
+                GrantControls.Operator: AND
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeRoles: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: ["All"]
+                    ExcludeApplications: []
+                    IncludeUserActions: []
+        Postconditions: []
+        ExpectedResult: true
 
   - PolicyId: MS.AAD.3.8v1
     TestDriver: ScubaCached
@@ -576,6 +626,56 @@ TestPlan:
                   - "compliantDevice"
                   - "domainJoinedDevice"
                 GrantControls.Operator: OR
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeRoles: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: []
+                    ExcludeApplications: []
+                    IncludeUserActions: ["urn:user:registersecurityinfo"]
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.3.8v1 Compliant case - Require compliant device only to register MFA
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: Automated Test 1 - DO NOT MODIFY
+              updates:
+                State: enabled
+                GrantControls.BuiltInControls:
+                  - "compliantDevice"
+                GrantControls.Operator: AND
+                Conditions:
+                  Users:
+                    IncludeUsers: ["All"]
+                    ExcludeUsers: []
+                    IncludeRoles: []
+                    IncludeGroups: []
+                    ExcludeGroups: []
+                    ExcludeRoles: []
+                    ExcludeGuestsOrExternalUsers: null
+                  Applications:
+                    IncludeApplications: []
+                    ExcludeApplications: []
+                    IncludeUserActions: ["urn:user:registersecurityinfo"]
+        Postconditions: []
+        ExpectedResult: true
+      - TestDescription: MS.AAD.3.8v1 Compliant case - Require domain joined device only to register MFA
+        Preconditions:
+          - Command: UpdateCachedConditionalAccessPolicyByName
+            Splat:
+              displayName: Automated Test 1 - DO NOT MODIFY
+              updates:
+                State: enabled
+                GrantControls.BuiltInControls:
+                  - "domainJoinedDevice"
+                GrantControls.Operator: AND
                 Conditions:
                   Users:
                     IncludeUsers: ["All"]
