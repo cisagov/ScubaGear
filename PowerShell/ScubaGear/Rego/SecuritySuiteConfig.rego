@@ -938,10 +938,10 @@ PoliciesWithInboxDelivery contains Policy.Identity if {
 
 # Standard preset: check only when strict preset policy is not active and compliant
 PoliciesWithInboxDelivery contains Policy.Identity if {
+    not StrictPresetIsCompliantForSpam
     some Policy in input.hosted_content_filter_policies
     Policy.RecommendedPolicyType == "Standard"
     Policy.Identity in ActivePresetContentFilterPolicies
-    not StrictPresetIsCompliantForSpam
     Actions := {
         Policy.SpamAction,
         Policy.HighConfidenceSpamAction,
@@ -953,11 +953,11 @@ PoliciesWithInboxDelivery contains Policy.Identity if {
 
 # Custom policies: check only when no active compliant preset exists
 PoliciesWithInboxDelivery contains Policy.Identity if {
+    not AnyPresetIsCompliantForSpam
     some Policy in input.hosted_content_filter_policies
     Policy.RecommendedPolicyType == "Custom"
     Policy.IsDefault == false
     Policy.Identity in ActiveCustomContentFilterPolicies
-    not AnyPresetIsCompliantForSpam
     Actions := {
         Policy.SpamAction,
         Policy.HighConfidenceSpamAction,
@@ -969,10 +969,10 @@ PoliciesWithInboxDelivery contains Policy.Identity if {
 
 # Default policy: check only when no higher-priority active compliant policy exists
 PoliciesWithInboxDelivery contains Policy.Identity if {
-    some Policy in input.hosted_content_filter_policies
-    Policy.IsDefault == true
     not AnyPresetIsCompliantForSpam
     not AnyCustomIsCompliantForSpam
+    some Policy in input.hosted_content_filter_policies
+    Policy.IsDefault == true
     Actions := {
         Policy.SpamAction,
         Policy.HighConfidenceSpamAction,
@@ -1079,29 +1079,29 @@ PoliciesWithAllowedDomains contains Policy.Identity if {
 
 # Standard preset: check only when Strict is not active and compliant
 PoliciesWithAllowedDomains contains Policy.Identity if {
+    not StrictPresetIsCompliantForDomains
     some Policy in input.hosted_content_filter_policies
     Policy.RecommendedPolicyType == "Standard"
     Policy.Identity in ActivePresetContentFilterPolicies
-    not StrictPresetIsCompliantForDomains
     Count(Policy.AllowedSenderDomains) > 0
 }
 
 # Custom policies: check only when no active compliant preset exists
 PoliciesWithAllowedDomains contains Policy.Identity if {
+    not AnyPresetIsCompliantForDomains
     some Policy in input.hosted_content_filter_policies
     Policy.RecommendedPolicyType == "Custom"
     Policy.IsDefault == false
     Policy.Identity in ActiveCustomContentFilterPolicies
-    not AnyPresetIsCompliantForDomains
     Count(Policy.AllowedSenderDomains) > 0
 }
 
 # Default policy: check only when no higher-priority active compliant policy exists
 PoliciesWithAllowedDomains contains Policy.Identity if {
-    some Policy in input.hosted_content_filter_policies
-    Policy.IsDefault == true
     not AnyPresetIsCompliantForDomains
     not AnyCustomIsCompliantForDomains
+    some Policy in input.hosted_content_filter_policies
+    Policy.IsDefault == true
     Count(Policy.AllowedSenderDomains) > 0
 }
 
