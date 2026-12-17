@@ -121,6 +121,15 @@ InModuleScope CreateReport {
                     $Result.SummaryKey | Should -Be "Manual"
                     $Result.Details | Should -Be $ExampleReportDetails
                 }
+                It 'Converts markdown bold in the Rego report details to HTML' {
+                    $Test = [PSCustomObject]@{
+                        RequirementMet=$false;
+                        Criticality="Shall";
+                        ReportDetails="Example details. **NOTE: Example warning**. <a href='#caps'>View all CA policies</a>";
+                    }
+                    $Result = Get-RegoResult $Test $null $NormalControl
+                    $Result.Details | Should -Be "Example details. <b>NOTE: Example warning</b>. <a href='#caps'>View all CA policies</a>"
+                }
             }
         }
 

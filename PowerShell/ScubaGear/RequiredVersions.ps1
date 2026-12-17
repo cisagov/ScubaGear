@@ -15,7 +15,7 @@ $ModuleList = @(
 # The Update-Msal workflow rewrites this block when a new version is approved.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'MsalDependency')]
 $MsalDependency = @{
-    Version = '4.92.0'
+    Version = '4.93.0'
     # Subject substring every bundled assembly's Authenticode signer must contain.
     SignerOrganization = 'O=Microsoft Corporation'
     # Full net462 dependency closure. LibPath is the entry inside the .nupkg; TargetDll is the
@@ -34,7 +34,7 @@ $MsalDependency = @{
         @{ Id = 'System.Formats.Asn1'; Version = '8.0.1'; Sha256 = '99ACBF5A0F9EB269B5375E244131B81123018BE19028FA7466BAC1A3FA3A3973'; LibPath = 'lib/net462/System.Formats.Asn1.dll'; TargetDll = 'System.Formats.Asn1.dll'; Purpose = 'ASN.1 parsing for certificate-based authentication' }
         @{ Id = 'Microsoft.IdentityModel.Abstractions'; Version = '8.14.0'; Sha256 = '6E40AECF55A3E7A37E2C758BBC728B702B4846A04AFB7939BC3DAA7C1EF15CA9'; LibPath = 'lib/net462/Microsoft.IdentityModel.Abstractions.dll'; TargetDll = 'Microsoft.IdentityModel.Abstractions.dll'; Purpose = 'Logging/telemetry abstraction (direct MSAL dependency)' }
         @{ Id = 'System.Diagnostics.DiagnosticSource'; Version = '6.0.1'; Sha256 = '5E2F30AD48D5962A33FFF4CF423147A9C57F406853AA74DF51C96DB0D95C089E'; LibPath = 'lib/net461/System.Diagnostics.DiagnosticSource.dll'; TargetDll = 'System.Diagnostics.DiagnosticSource.dll'; Purpose = 'MSAL diagnostics/telemetry' }
-        @{ Id = 'Microsoft.Identity.Client'; Version = '4.92.0'; Sha256 = '42C90600DF3D5681AF6E7BADADB2D6B7AFC389AE5CBD485B664688B251EF0E43'; LibPath = 'lib/net462/Microsoft.Identity.Client.dll'; TargetDll = 'Microsoft.Identity.Client.dll'; Purpose = 'MSAL: acquires OAuth tokens for Microsoft Graph and M365 admin APIs' }
+        @{ Id = 'Microsoft.Identity.Client'; Version = '4.93.0'; Sha256 = '5478378CEC44FD5CEF11BFC1CFC122D52E9472BDC82C076329828A536E157D97'; LibPath = 'lib/net462/Microsoft.Identity.Client.dll'; TargetDll = 'Microsoft.Identity.Client.dll'; Purpose = 'MSAL: acquires OAuth tokens for Microsoft Graph and M365 admin APIs' }
     )
     # Expected identity of each extracted assembly (SHA-256 + managed assembly version).
     Files = @(
@@ -50,7 +50,7 @@ $MsalDependency = @{
         @{ File = 'System.Formats.Asn1.dll'; Sha256 = '84692333CD9E3D9EF2761722A853DC88A412E1E71809744E18639A293C218C8E'; AssemblyVersion = '8.0.0.1' }
         @{ File = 'Microsoft.IdentityModel.Abstractions.dll'; Sha256 = 'BF8339F8ACC1E7FFC4E6447550644050157446C8F5DD270AE4786FDF7F39075D'; AssemblyVersion = '8.14.0.0' }
         @{ File = 'System.Diagnostics.DiagnosticSource.dll'; Sha256 = '19BA42737C1C0500373736968F3D15CB7897CB195049FD5F492E6FE1629DAAAB'; AssemblyVersion = '6.0.0.1' }
-        @{ File = 'Microsoft.Identity.Client.dll'; Sha256 = '652306315E65A023A0C0349000B2A0814B5C2C764BD05B93711BC22767A9BDCC'; AssemblyVersion = '4.92.0.0' }
+        @{ File = 'Microsoft.Identity.Client.dll'; Sha256 = 'C077305E8E81105760C882F5BB343D26B769A7C6B894CEA8401C3C8B3A1A0DBD'; AssemblyVersion = '4.93.0.0' }
     )
     # Assemblies must be loaded dependency-first (Windows PowerShell only; PowerShell 7 provides System.*).
     LoadOrder = @(
