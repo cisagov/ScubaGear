@@ -70,6 +70,11 @@ function Get-RegoResult {
         $Result.SummaryKey = "Failures"
         $Result.Details = $Test.ReportDetails
     }
+
+    # Rego report details mark emphasis with markdown bold, which the HTML report does not render
+    if (-not [string]::IsNullOrEmpty($Result.Details) -and $Result.Details.Contains('**')) {
+        $Result.Details = Resolve-HTMLMarkdown -OriginalString $Result.Details -HTMLReplace "bold"
+    }
     $Result
 }
 
@@ -535,6 +540,11 @@ function New-Report {
     if ($BaselineName -eq "aad") {
         # The template HTML files contain embedded expressions (e.g., {AADWARNING}) which act as placeholders for where dynamic content is inserted.
         # This allows us to dynamically inject generated HTML sections into the final report output.
+        $BaselineSectionUrl = "$($ScubaGitHubUrl)/blob/v$($SettingsExport.module_version)/PowerShell/ScubaGear/baselines/aad.md#2-risk-based-policies"
+        $P2CoverageWarning = Get-P2LicenseCoverageWarning -SettingsExport $SettingsExport -BaselineUrl $BaselineSectionUrl
+        if ($P2CoverageWarning) {
+            $AADWarning += "<br/><br/>$P2CoverageWarning"
+        }
         $ReportHTML = $ReportHTML.Replace("{AADWARNING}", $AADWarning)
 
         # Only the AAD baseline will contain CAP data, otherwise $CapJson is set to null.
@@ -1229,6 +1239,56 @@ function Get-IndicatorHtml {
 
     $IndicatorHtml += "</div>"
     return $IndicatorHtml
+}
+
+function Get-P2LicenseCoverageWarning {
+    <#
+    .SYNOPSIS
+    Returns an HTML warning when fewer enabled member users hold a Microsoft Entra ID P2 license than there are enabled member users.
+
+    .DESCRIPTION
+    The user risk and sign-in risk policy checks in section 2 of the Entra ID baseline only protect users who are
+    assigned a P2 license. The provider exports the enabled member user count and how many of them hold P2. The
+    warning follows the same rules as the Rego report details: it needs a tenant with P2, known counts, and a gap.
+    An empty string is returned when no warning is needed, including for exports from older versions of ScubaGear.
+
+    .PARAMETER SettingsExport
+    The provider settings export, with the p2_license_coverage and service_plans properties.
+
+    .PARAMETER BaselineUrl
+    Link to the section of the Entra ID baseline that describes the license requirement.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        $SettingsExport,
+
+        [Parameter(Mandatory = $true)]
+        [string]
+        $BaselineUrl
+    )
+
+    $Coverage = $SettingsExport.p2_license_coverage
+    if ($null -eq $Coverage) {
+        return ""
+    }
+
+    # The provider exports -1 when a count could not be read
+    $Enabled = 0
+    $Licensed = 0
+    if (-not [int]::TryParse([string]$Coverage.EnabledMemberUsers, [ref]$Enabled) -or
+        -not [int]::TryParse([string]$Coverage.P2LicensedEnabledMemberUsers, [ref]$Licensed)) {
+        return ""
+    }
+
+    $TenantHasP2 = @($SettingsExport.service_plans | Where-Object { $_.ServicePlanName -eq "AAD_PREMIUM_P2" }).Count -gt 0
+    if (-not $TenantHasP2 -or $Enabled -le 0 -or $Licensed -lt 0 -or $Licensed -ge $Enabled) {
+        return ""
+    }
+
+    return "<b>License coverage:</b> Only $Licensed of $Enabled enabled member users are assigned a license that includes Microsoft Entra ID P2.
+    Users without a P2 license are not evaluated by the user risk and sign-in risk policy checks (MS.AAD.2.x) and remain unprotected, even where those checks pass.
+    Assign P2 licenses to all users who should be protected.
+    See the <a href=`"$BaselineUrl`" target=`"_blank`">license requirements for the risk-based policies</a>."
 }
 
 Export-ModuleMember -Function @(

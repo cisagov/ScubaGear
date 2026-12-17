@@ -57,16 +57,21 @@ function Get-GroupUserMemberId {
     }
 }
 
-function Get-SignInRiskGroupMembers {
+function Get-RiskPolicyGroupMembers {
     <#
     .Description
     Reads the members of the groups that are included in or excluded from the enabled conditional access policies
-    that have a sign-in risk condition. The Rego for MS.AAD.2.3v2 and MS.AAD.2.4v1 uses the members to tell whether a
-    user excluded from one policy is targeted by the other when the policies do not list the same users and groups.
+    that have a sign-in risk or user risk condition. The Rego for MS.AAD.2.3v2, MS.AAD.2.4v1 and MS.AAD.2.5v1 uses the
+    members to tell whether a user excluded or exempted from one policy is targeted by another when the policies do not
+    list the same users and groups.
 
     Returns one record per group with the Id, whether the membership was Resolved, and the MemberIds
     (users only, including the members of nested groups). A group that cannot be read is returned
     as not resolved instead of stopping the export.
+
+    .PARAMETER AdditionalGroupIds
+    Group IDs to read in addition to the groups referenced by the policies, such as the groups exempted from
+    MS.AAD.2.1v2 in the configuration file.
 
     .Functionality
     Internal
@@ -78,18 +83,25 @@ function Get-SignInRiskGroupMembers {
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
         [string]
-        $M365Environment
+        $M365Environment,
+
+        [string[]]
+        $AdditionalGroupIds = @()
     )
     process {
-        $SignInRiskPolicies = @($Policies | Where-Object {
-            $_.State -eq "enabled" -and @($_.Conditions.SignInRiskLevels).Count -gt 0
+        $RiskPolicies = @($Policies | Where-Object {
+            $_.State -eq "enabled" -and (
+                @($_.Conditions.SignInRiskLevels | Where-Object { $_ }).Count -gt 0 -or
+                @($_.Conditions.UserRiskLevels | Where-Object { $_ }).Count -gt 0
+            )
         })
 
         $GroupIds = @(
-            foreach ($Policy in $SignInRiskPolicies) {
+            foreach ($Policy in $RiskPolicies) {
                 $Policy.Conditions.Users.IncludeGroups
                 $Policy.Conditions.Users.ExcludeGroups
             }
+            $AdditionalGroupIds
         ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
 
         foreach ($GroupId in @($GroupIds)) {
@@ -101,7 +113,7 @@ function Get-SignInRiskGroupMembers {
                 }
             }
             catch {
-                Write-Warning "Unable to read the members of group $GroupId used by a sign-in risk conditional access policy: $($_.Exception.Message)"
+                Write-Warning "Unable to read the members of group $GroupId used by a risk-based conditional access policy or exempted in the configuration file: $($_.Exception.Message)"
                 [PSCustomObject]@{
                     Id        = $GroupId
                     Resolved  = $false
@@ -114,5 +126,5 @@ function Get-SignInRiskGroupMembers {
 
 Export-ModuleMember -Function @(
     "Get-GroupUserMemberId",
-    "Get-SignInRiskGroupMembers"
+    "Get-RiskPolicyGroupMembers"
 )
