@@ -1,3 +1,5 @@
+using module '..\..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../../Utility/Utility.psm1") -Function Invoke-ScubaRestMethod, Get-ScubaGearOAuthScope, Get-ScubaGearServiceEndpoint
 
 function Get-ExchangeOnlineScope {
@@ -12,7 +14,8 @@ function Get-ExchangeOnlineScope {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
 
@@ -31,7 +34,8 @@ function Get-ComplianceScope {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
 
@@ -185,7 +189,8 @@ function Get-ComplianceApiEndpoint {
         [string]$TenantDomain,
 
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment,
 
         [Parameter(Mandatory = $true)]
@@ -230,7 +235,8 @@ function Get-ExchangeOnlineApiEndpoint {
         [string]$TenantDomain,
 
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod")]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment,
 
         [Parameter(Mandatory = $true)]
@@ -254,6 +260,8 @@ function Invoke-EXORestMethod {
         Calls the Exchange Online AdminApi InvokeCommand endpoint with the specified
         cmdlet name. The backend API expects the cmdlet name as a parameter in the
         request body and returns the results as JSON.
+        Each request has a 30-second timeout and up to three retries (four attempts), with backoff
+        for timeouts, dropped connections, and transient HTTP errors.
     .PARAMETER CmdletName
         The Exchange Online cmdlet to invoke (e.g., "Get-RemoteDomain", "Get-OrganizationConfig").
     .PARAMETER ApiEndpoint

@@ -15,6 +15,7 @@ Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportPowerBI
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportPowerPlatformProvider.psm1")
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSecuritySuiteProvider.psm1")
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSharePointProvider.psm1")
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportSIProvider.psm1")
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "Providers\ExportTeamsProvider.psm1")
 
 function Invoke-SCuBA {
@@ -883,7 +884,13 @@ function Invoke-ProviderList {
                     $RetVal = ""
                     switch ($Product) {
                         "aad" {
-                            $RetVal = Export-AADProvider -M365Environment $ScubaConfig.M365Environment | Select-Object -Last 1
+                            # MS.AAD.2.5v1 needs the members of the groups exempted from MS.AAD.2.1v2 in the config file
+                            $AadConfig = $ScubaConfig.Aad
+                            $ExemptGroupIds = @()
+                            if ($AadConfig -and $AadConfig['MS.AAD.2.1v2']) {
+                                $ExemptGroupIds = @($AadConfig['MS.AAD.2.1v2'].CapExclusions.Groups | Where-Object { $_ })
+                            }
+                            $RetVal = Export-AADProvider -M365Environment $ScubaConfig.M365Environment -ExemptGroupIds $ExemptGroupIds | Select-Object -Last 1
                         }
                         "exo" {
                             $EXOProviderParams = @{
@@ -946,6 +953,10 @@ function Invoke-ProviderList {
                                 $TeamsProviderParams['CertificateBasedAuth'] = $true
                             }
                             $RetVal = Export-TeamsProvider @TeamsProviderParams | Select-Object -Last 1
+                        }
+                        "si" {
+                            $SIProviderParams = @{}
+                            $RetVal = Export-SIProvider @SIProviderParams | Select-Object -Last 1
                         }
                         default {
                             Write-Error -Message "Invalid ProductName argument"

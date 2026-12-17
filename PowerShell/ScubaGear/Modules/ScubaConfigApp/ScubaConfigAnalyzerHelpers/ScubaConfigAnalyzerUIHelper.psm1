@@ -233,7 +233,7 @@ function New-ScubaAnalyzerControlYamlText {
 
     # Controls that don't support config exclusions get a comment, not a config block.
     if (-not $Finding.ExclusionField -or $Finding.ExclusionField -eq 'none') {
-        return "# $($Finding.ControlId) does not support exclusions.`n# Remediate by creating or fixing the policy (see remediation steps)."
+        return "# $($Finding.ControlId) does not support exclusions.`n# Follow the remediation steps for this control."
     }
 
     # Resolve the name of the CA policy the exclusions are based on (the user's selected
@@ -285,6 +285,8 @@ function New-ScubaAnalyzerControlYamlText {
             [void]$sb.AppendLine("      # No entries detected. Add approved $($Finding.ExclusionField) here.")
         }
     }
+    # A parent control's exemptions must also be targeted by its dependent policy: add that policy's stub.
+    if ($didEmit) { [void]$sb.Append((Get-DependentPolicyYamlStub -ControlId $Finding.ControlId)) }
     return $sb.ToString()
 }
 

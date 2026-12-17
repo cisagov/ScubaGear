@@ -223,7 +223,7 @@ function New-OpaUpdatePr {
     $PRTemplatePath = Join-Path -Path $RepoPath -ChildPath '.github/pull_request_template.md'
     $Description = '<!-- Describe the "what" of your changes in detail. -->'
     $Motivation = '<!-- Why is this change required\? -->'
-    $Testing = '<!-- see how your change affects other areas of the code, etc. -->'
+    $Testing = '<!-- No need to be super long or detailed, the purpose of this section is to ensure the various testing scenarios are documented -->'
     $RemoveHeader = '# <!-- Use the title to describe PR changes in the imperative mood --> #'
     $NewDescription = "- This pull request was created by a GitHub Action to bump ScubaGear's Open Policy Agent (OPA) executable version dependency.`n - Please fill out the rest of the template that the Action did not cover. `n"
     $NewMotivation = "- Bump to the latest OPA version v$($LatestOpaVersion) `n"

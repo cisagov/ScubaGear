@@ -59,7 +59,7 @@ ReportFullDetailsArray(Array, String) := Details if {
     ))
     Details := Description([
         ArraySizeStr(Array),
-        concat(":<br/>", [String, TruncatedList]),
+        $"{String}:<br/>{TruncatedList}",
         TruncationWarning
     ])
 }
@@ -72,6 +72,40 @@ Aad2P2Licenses contains ServicePlan.ServicePlanId if {
     some ServicePlan in input.service_plans
     ServicePlan.ServicePlanName == "AAD_PREMIUM_P2"
 }
+
+# Warns when fewer enabled member users hold a Microsoft Entra ID P2 license than there are enabled member users.
+# The user risk and sign-in risk policies only evaluate users with P2, so the checks can pass while the
+# users without it are unprotected. The provider exports -1 when the counts could not be read, and older
+# exports do not have the field, so the warning is only given when both counts are known.
+default P2LicenseCoverageNote := ""
+
+P2LicenseCoverageNote := Note if {
+    count(Aad2P2Licenses) > 0
+    Coverage := input.p2_license_coverage
+    is_number(Coverage.EnabledMemberUsers)
+    is_number(Coverage.P2LicensedEnabledMemberUsers)
+    Coverage.EnabledMemberUsers > 0
+    Coverage.P2LicensedEnabledMemberUsers >= 0
+    Coverage.P2LicensedEnabledMemberUsers < Coverage.EnabledMemberUsers
+    Note := concat(" ", [
+        $"**NOTE: Only {Coverage.P2LicensedEnabledMemberUsers} of {Coverage.EnabledMemberUsers}",
+        "enabled member users are assigned a license that includes Microsoft Entra ID P2.",
+        "Users without a P2 license are not evaluated by user risk or sign-in risk policies and remain unprotected",
+        "regardless of this result. Assign P2 licenses to all users who should be protected**"
+    ])
+}
+
+# Adds the license coverage warning to report details that were built outside of a details list.
+# The warning goes before the CA policies link, matching the controls that build a list.
+ReportDetailsWithP2Coverage(Details) := Result if {
+    P2LicenseCoverageNote != ""
+    Suffix := $". {CAPLINK}"
+    endswith(Details, Suffix)
+    Result := $"{trim_suffix(Details, Suffix)}. {P2LicenseCoverageNote}. {CAPLINK}"
+} else := Result if {
+    P2LicenseCoverageNote != ""
+    Result := $"{Details}. {P2LicenseCoverageNote}"
+} else := Details
 
 #################################################################################
 # Microsoft Agent 365 / Microsoft 365 E7 license detection (MS.AAD.9.1v1)       #
@@ -292,6 +326,18 @@ IsGeneralMFA(Policy) := true if {
     Count(Strengths - PRMFA) > 0
 } else := false
 
+# Returns true if the policy applies to both medium and high sign-in risk
+IsMediumAndHighSignInRisk(Policy) := true if {
+    "medium" in Policy.Conditions.SignInRiskLevels
+    "high" in Policy.Conditions.SignInRiskLevels
+} else := false
+
+# Returns true if the policy requires reauthentication every time
+IsSignInFrequencyEveryTime(Policy) := true if {
+    Policy.SessionControls.SignInFrequency.IsEnabled == true
+    Policy.SessionControls.SignInFrequency.FrequencyInterval == "everyTime"
+} else := false
+
 # Returns a json object as a list. This is used to future proof against changes microsoft 
 # may make to the input where a field may change from a string to an array of strings. 
 # The function ensures that the output is always an array of strings, whether the input 
@@ -431,10 +477,11 @@ CapNearMissDetails(actual_value, near_miss_objects) := NearMissDetails if {
     NearMissDetails := ""
 }
 
-ScubaAnalyzerDetails := sprintf(
-    `<a href="%s" target="_blank">Run the Start-SCuBAConfigAnalyzer cmdlet</a> and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file.`,
-    [ANALYZERURL]
-)
+ScubaAnalyzerDetails := Details if {
+    Link := $"<a href=\"{ANALYZERURL}\" target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a>"
+    Instructions := "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
+    Details := $"{Link} {Instructions}"
+}
 
 NearMissAnalyzerDetails(near_miss_details) := ScubaAnalyzerDetails if {
     near_miss_details != ""

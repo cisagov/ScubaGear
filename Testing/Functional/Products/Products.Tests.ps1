@@ -35,13 +35,13 @@ using module '..\..\..\PowerShell\ScubaGear\Modules\ScubaConfig\ScubaConfig.psm1
     Invoke-Pester -Container $TestContainers -Output Detailed
     .EXAMPLE
     $TestContainers = @()
-    $TestContainers += New-PesterContainer -Path "Testing/Functional/Products" -Data @{ Thumbprint = "04C04809CC43AF66D805399D09B69069041574B0"; TenantDomain = "tqhjy.onmicrosoft.com"; TenantDisplayName = "tqhjy"; AppId = "9947b06c-46a9-4ff2-80c8-27261e58868a"; ProductName = "aad"; M365Environment = "commercial" }
+    $TestContainers += New-PesterContainer -Path "Testing/Functional/Products" -Data @{ Variant = "g5"; Thumbprint = "04C04809CC43AF66D805399D09B69069041574B0"; TenantDomain = "tqhjy.onmicrosoft.com"; TenantDisplayName = "tqhjy"; AppId = "9947b06c-46a9-4ff2-80c8-27261e58868a"; ProductName = "aad"; M365Environment = "commercial" }
     $PesterConfig = @{
         Run = @{
             Container = $TestContainers
         }
         Filter = @{
-            Tag = @("MS.AAD.2.1v1")
+            Tag = @("MS.AAD.2.1v2")
         }
         Output = @{
             Verbosity = 'Detailed'
@@ -81,7 +81,7 @@ param (
     [Parameter(Mandatory = $true,  ParameterSetName = 'Auto')]
     [Parameter(Mandatory = $true, ParameterSetName = 'Manual')]
     [ValidateNotNullOrEmpty()]
-    [ValidateSet("teams", "exo", "securitysuite", "aad", "powerplatform", "sharepoint", "powerbi", IgnoreCase = $false)]
+    [ValidateSet("teams", "exo", "securitysuite", "aad", "powerplatform", "sharepoint", "powerbi", "si", IgnoreCase = $false)]
     [string]
     $ProductName,
     [Parameter(ParameterSetName = 'Auto')]
@@ -149,6 +149,7 @@ BeforeAll {
         powerplatform = "Microsoft Power Platform"
         sharepoint = "SharePoint Online"
         teams = "Microsoft Teams"
+        si = "Super Intelligence"
     }
 
     # SharePoint functional tests: acquire SPO REST token for precondition Set-SPOTenant calls.
@@ -534,7 +535,7 @@ Describe "Policy Checks for <ProductName>" {
                         }
                     }
                     # Security Suite configuration tables are appended to the Security Suite report.
-                    elseif ($null -ne $TableClass -and $TableClass -match "securitysuite-(sensitive-users|partner-domains|anti-malware-policies|anti-phish-policies|anti-spam-policies)-table") {
+                    elseif ($null -ne $TableClass -and $TableClass -match "securitysuite-(sensitive-users|partner-domains|anti-malware-policies|anti-phish-policies|anti-spam-policies|outbound-spam-policies)-table") {
                         $ExpectedHeaders = @(if ($TableClass -match "securitysuite-sensitive-users-table") {
                             "Username", "Email"
                         }
@@ -546,6 +547,9 @@ Describe "Policy Checks for <ProductName>" {
                         }
                         elseif ($TableClass -match "securitysuite-anti-spam-policies-table") {
                             "", "Policy", "Status", "Priority", "Applicability", "Spam Actions", "Allowed Senders", "Allowed Domains"
+                        }
+                        elseif ($TableClass -match "securitysuite-outbound-spam-policies-table") {
+                            "", "Policy", "Status", "Priority", "Applicability", "Recipient Limits", "Threshold Action", "BCC Suspicious Mail", "BCC Recipients"
                         }
                         else {
                             "", "Policy", "Status", "Priority", "Applicability", "Impersonation Protection", "Partner Domains Protected", "Safety Tips & Indicators"
@@ -566,7 +570,7 @@ Describe "Policy Checks for <ProductName>" {
 
                             if ($RowData.Count -gt 0) {
                                 $RowData.Count | Should -BeExactly $ExpectedHeaders.Count
-                                if ($TableClass -match "securitysuite-(anti-malware|anti-phish|anti-spam)-policies-table") {
+                                if ($TableClass -match "securitysuite-(anti-malware|anti-phish|anti-spam|outbound-spam)-policies-table") {
                                     $RowData[2].Text | Should -BeIn @("On", "Off", "Always on") -Because "The protection policy Status value must match Defender's own On/Off/Always on wording"
                                 }
                             }

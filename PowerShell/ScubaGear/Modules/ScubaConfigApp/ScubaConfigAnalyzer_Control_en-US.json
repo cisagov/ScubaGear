@@ -1,5 +1,5 @@
 {
-  "version": "1.10.21",
+  "version": "1.10.28 (build 1728)",
   "PullOnlineBaselines": false,
   "GenerateTenantGovernanceConfig": false,
   "ScubaConfigAppModulePath": "ScubaConfigApp.psm1",
@@ -210,6 +210,7 @@
       ]
     },
     "RoleExclusions": {
+      "_comment": "Permanent active assignments are read from Raw.privileged_roles by Get-ScAPrivilegedRoleAssignmentAnalysis. A generic detector cannot tell users from groups, or which groups are enrolled in PIM for Groups.",
       "valueShape": "principal",
       "fields": [
         { "name": "Users", "value": "Users" },
@@ -419,6 +420,10 @@
           "policyPath": "conditions.users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes",
           "valueKind": "csvOrArray",
           "requiresExclusionType": "CapExclusions",
+          "acceptedValuesByControl": {
+            "MS.AAD.2.1v2": ["b2bCollaborationGuest", "b2bCollaborationMember", "b2bDirectConnectUser", "otherExternalUser", "serviceProvider"],
+            "MS.AAD.2.5v1": ["b2bCollaborationGuest", "b2bCollaborationMember", "b2bDirectConnectUser", "otherExternalUser", "serviceProvider"]
+          },
           "suggestion": "If justified: Add to CapExclusions GuestUserTypes in ScubaConfig",
           "scopeRequirement": {
             "conditionPath": "conditions.users.includeUsers",

@@ -85,6 +85,7 @@ InModuleScope Utility {
         # Tests to ensure that the correct API header is returned for each cmdlet that requires it. The API header is stored in the permissions configuration file (ScubaGearApiCatalog.json).
         $ApiHeaderCases = @(
             @{ Cmdlet = "Get-MgBetaUserCount"; Path = "users/`$count"; NeedsID = $false; IdValue = $null; apiHeader = @{ConsistencyLevel = "eventual"} }
+            @{ Cmdlet = "Get-MgBetaIdentityConditionalAccessPolicy"; Path = "identity/conditionalAccess/policies"; NeedsID = $false; IdValue = $null; apiHeader = @{Prefer = "include-unknown-enum-members"} }
         )
 
         $combinedApiHeaderCases = @()
@@ -170,6 +171,22 @@ InModuleScope Utility {
             { Invoke-GraphDirectly -commandlet "Get-MgBetaApplication" -M365Environment "commercial" -queryParams @{ '$top' = '5' } } | Should -Not -Throw
             Should -Invoke Invoke-ScubaGraphRequest -Times 1 -Exactly -ParameterFilter {
                 $Uri -match 'applications' -and $Uri -match '(\$|%24)top=5'
+            }
+        }
+    }
+    Describe -Tag 'Utility' -Name "Invoke-GraphDirectly Conditional Access request headers" {
+        BeforeAll {
+            Mock Invoke-ScubaGraphRequest -MockWith { @{ value = @() } }
+        }
+
+        # Without this header Graph can map newer grant-control values (e.g. riskRemediation) to unknownFutureValue,
+        # which would make correctly configured policies fail the MS.AAD.2.1v2 and MS.AAD.2.5v1 checks.
+        It "requests newer grant-control enum values in <EnvName>" -ForEach ($environments | ForEach-Object { @{ EnvName = $_.Name } }) {
+            $null = Invoke-GraphDirectly -Commandlet 'Get-MgBetaIdentityConditionalAccessPolicy' -M365Environment $EnvName
+
+            Should -Invoke Invoke-ScubaGraphRequest -Times 1 -Exactly -ParameterFilter {
+                $Uri -match '/beta/identity/conditionalAccess/policies$' -and
+                $Headers['Prefer'] -eq 'include-unknown-enum-members'
             }
         }
     }
