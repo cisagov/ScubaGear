@@ -1,3 +1,5 @@
+using module '..\ScubaConfig\ScubaConfig.psm1'
+
 function Export-SecuritySuiteProvider {
     <#
     .Description
@@ -9,8 +11,8 @@ function Export-SecuritySuiteProvider {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory = $true)]
-        [ValidateSet("commercial", "gcc", "gcchigh", "dod", IgnoreCase = $false)]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -cin [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment,
 
