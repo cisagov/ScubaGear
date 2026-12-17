@@ -1,5 +1,5 @@
 {
-  "Version": "2.8.12 (build 1500)",
+  "Version": "2.10.28 (build 1728)",
   "DebugMode": true,
   "AutoSaveProgress": false,
   "EnableSearchAndFilter": true,
@@ -12,7 +12,12 @@
   "EnablePolicyViewer": true,
   "OnlineBaselineSchemaURL": "https://raw.githubusercontent.com/cisagov/ScubaGear/main/PowerShell/ScubaGear/schemas/ScubaBaselines.json",
   "LocalBaselineSchemaPath": "..\\..\\schemas\\ScubaBaselines.json",
-  "DefaultConfigsSchemaPath": "..\\ScubaConfig\\ScubaConfigDefaults.json",
+  "DefaultConfigsSchemaPath": "..\\..\\schemas\\ScubaConfigDefaults.json",
+  "ConfigSchemaPath": "..\\..\\schemas\\ScubaConfigSchema.json",
+  "policyExemptionRelationships": {
+    "_comment": "Relationship metadata (parent policy -> dependent policies, note) is read from schemaMetadata.policyExclusionRelationships in ConfigSchemaPath. exemptionFields lists the exclusion fields that count as exemptions of a parent policy.",
+    "exemptionFields": ["Users", "Groups"]
+  },
   "PolicyMigrationsCSVPath": "..\\..\\mappings\\scuba-baseline-policy-migrations.csv",
   "WalkthroughMarkdownPath": "..\\..\\..\\..\\docs\\configuration\\scubaconfigapp-walkthrough.md",
   "WalkthroughGitHubUrl": "https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfigapp-walkthrough.md",
@@ -51,7 +56,9 @@
           "heading": "REMOVED - NO REPLACEMENT ({0}):"
         },
         "skipped": {
-          "prefix":  "SKIPPED"
+          "prefix":  "SKIPPED",
+          "heading": "LEGACY POLICY RESOLVED - TARGET ALREADY CONFIGURED ({0}):",
+          "body": "The legacy policy entry was removed. Existing target settings were retained; legacy values were not merged. Review the target settings before saving."
         }
       }
     }
@@ -132,7 +139,11 @@
     "FilterApplied": "Filter applied: {0} policies visible",
     "SearchCleared": "Search criteria cleared",
     "ScubaRunReady": "Ready to run ScubaGear {0}",
-    "PowerShellVersionRequired": "PowerShell {0} required"
+    "PowerShellVersionRequired": "PowerShell {0} required",
+    "PolicyExemptionParentNote": "Note: {0}",
+    "PolicyExemptionDependentNote": "Note: {0} reads the exemptions configured for {1}. List an account here only if it is intentionally excluded from both policies: an account exempted under both {1} and {0} is an approved exception and needs no MFA coverage. Other exclusions added here apply only to the {0} policy itself.",
+    "PolicyExemptionOmittedWarning": "{0} has exemptions configured but {1} is listed in Omit Policies. The exempted users or groups would have no compensating control assessed. {2}",
+    "PolicyExemptionWarningsPrefix": "The configuration preview was generated, but please review the following:{0}"
   },
   "localeErrorMessages": {
     "CertificateNotFound": "No suitable certificates found in the current user's personal certificate store.",
@@ -206,7 +217,7 @@
     "ValidationErrors": "Please correct the validation errors before proceeding.",
     "GraphError": "Error retrieving data from Graph: {0}",
     "CloseConfirmation": "Are you sure you want to close the ScubaGear Configuration Editor?\n\nYou will lose all entered information.\n\nTo save your data, click 'Preview & Generate' button and click 'Download YAML'.",
-    "GraphNotConnected": "Microsoft Graph is not connected.`n`nTo connect Graph, restart the application with the -Online parameter or use Connect-MgGraph manually."
+    "GraphNotConnected": "Microsoft Graph is not connected.`n`nRestart the application with the -Online parameter to connect."
   },
   "localeStatusMessages": {
     "GraphConnected": "Graph Connected",
@@ -293,7 +304,7 @@
     "OutReportsName_TextBox": "ScubaReports",
     "OpaPath_TextBox": ".",
     "LogIn_CheckBox": true,
-    "DisconnectOnExit`_CheckBox": false
+    "DisconnectOnExit`_CheckBox": true
   },
   "products": [
     {
@@ -306,7 +317,7 @@
     {
       "id": "SecuritySuite",
       "name": "SecuritySuite",
-      "displayName": "Security Suite (defender)",
+      "displayName": "Security Suite (securitysuite)",
       "supportsExclusions": true,
       "showInApp": true
     },
@@ -496,6 +507,7 @@
       "cardName": "Exclusion",
       "showFieldType": true,
       "showDescription": false,
+      "showExemptionRelationshipNote": true,
       "supportsAllProducts": false,
       "filterAllLabel": "All Exclusion Policies",
       "filterConfiguredLabel": "Configured Exclusions",
@@ -616,6 +628,21 @@
     ]
   },
   "inputTypes": {
+    "AgentCapExclusions": {
+      "name": "Conditional Access Policy Excluded Risky Agents",
+      "value": "AgentExclusions",
+      "description": "Exclude risky agent identities and/or agent blueprints from agent-only conditional access policies",
+      "fields": [
+        {
+          "type": "array",
+          "name": "Agent Service Principal Object IDs",
+          "value": "Agents",
+          "description": "Object IDs of risky excluded agent identities and/or agent blueprints",
+          "valueType": "guid",
+          "required": false
+        }
+      ]
+    },
     "CapExclusions": {
       "name": "Conditional Access Policy Excluded Groups, Users, Applications, and Guest User Types",
       "value": "CapExclusions",

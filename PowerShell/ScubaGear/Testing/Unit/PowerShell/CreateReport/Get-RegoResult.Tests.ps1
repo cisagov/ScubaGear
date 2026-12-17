@@ -121,6 +121,15 @@ InModuleScope CreateReport {
                     $Result.SummaryKey | Should -Be "Manual"
                     $Result.Details | Should -Be $ExampleReportDetails
                 }
+                It 'Converts markdown bold in the Rego report details to HTML' {
+                    $Test = [PSCustomObject]@{
+                        RequirementMet=$false;
+                        Criticality="Shall";
+                        ReportDetails="Example details. **NOTE: Example warning**. <a href='#caps'>View all CA policies</a>";
+                    }
+                    $Result = Get-RegoResult $Test $null $NormalControl
+                    $Result.Details | Should -Be "Example details. <b>NOTE: Example warning</b>. <a href='#caps'>View all CA policies</a>"
+                }
             }
         }
 
@@ -163,6 +172,23 @@ InModuleScope CreateReport {
                 $Result.DisplayString | Should -Be "Error"
                 $Result.SummaryKey | Should -Be "Errors"
                 $Result.Details | Should -Be $ExampleMissingDetails
+            }
+            It 'When the test has missing commands and the Rego supplied ErrorDetails' {
+                $Test = [PSCustomObject]@{
+                    RequirementMet=$false;
+                    Criticality="Should";
+                    ReportDetails=$ExampleReportDetails;
+                    ErrorDetails="Example fix for the failed command";
+                }
+                $MissingCommands = @($ExampleMissingCommand1)
+                $Control = [PSCustomObject]@{
+                    MalformedDescription=$false;
+                    Deleted=$false;
+                }
+                $Result = Get-RegoResult $Test $MissingCommands $Control
+                $Result.DisplayString | Should -Be "Error"
+                $Result.SummaryKey | Should -Be "Errors"
+                $Result.Details | Should -Be "Example fix for the failed command"
             }
             It 'When the control has been deleted' {
                 $Test = [PSCustomObject]@{

@@ -22,7 +22,7 @@ InModuleScope AADRiskyPermissionsHelper {
                 }
             } -ParameterFilter { $commandlet -eq "Get-MgBetaServicePrincipal" } -ModuleName AADRiskyPermissionsHelper
 
-            function Invoke-MgGraphRequest { }
+            function Invoke-ScubaGraphRequest { }
             # Simulate that "Test SP 6" from MockServicePrincipals.json has the Exchange Administrator role
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'MockPrivilegedServicePrincipals')]
             $MockPrivilegedServicePrincipals = @{
@@ -36,45 +36,35 @@ InModuleScope AADRiskyPermissionsHelper {
 
             function Get-ServicePrincipalAll { $MockServicePrincipals }
 
-            Mock Invoke-MgGraphRequest {
+            Mock Invoke-GraphBatchRequest {
                 return @{
-                    responses = @(
-                        @{
-                            id = "00000000-0000-0000-0000-000000000030"
-                            status = 200
-                            body = @{
-                                value = $MockServicePrincipalAppRoleAssignments
-                            }
-                        },
-                        @{
-                            id = "00000000-0000-0000-0000-000000000040"
-                            status = 200
-                            body = @{
-                                value = $MockServicePrincipalAppRoleAssignments
-                            }
-                        },
-                        @{
-                            id = "00000000-0000-0000-0000-000000000050"
-                            status = 200
-                            body = @{
-                                value = $MockServicePrincipalAppRoleAssignments
-                            }
-                        },
-                        @{
-                            id     = "00000000-0000-0000-0000-000000000060"
-                            status = 200
-                            body   = @{ value = $MockServicePrincipalAppRoleAssignments }
-                        }
-                    )
-                }
-            }
-            Mock Invoke-GraphDirectly {
-                return @{
-                    "Value" = @{
-                        "Id" = "00000000-0000-0000-0000-000000000000"
+                    "00000000-0000-0000-0000-000000000030" = @{
+                        id     = "00000000-0000-0000-0000-000000000030"
+                        status = 200
+                        body   = @{ value = $MockServicePrincipalAppRoleAssignments }
+                    }
+                    "00000000-0000-0000-0000-000000000040" = @{
+                        id     = "00000000-0000-0000-0000-000000000040"
+                        status = 200
+                        body   = @{ value = $MockServicePrincipalAppRoleAssignments }
+                    }
+                    "00000000-0000-0000-0000-000000000050" = @{
+                        id     = "00000000-0000-0000-0000-000000000050"
+                        status = 200
+                        body   = @{ value = $MockServicePrincipalAppRoleAssignments }
+                    }
+                    "00000000-0000-0000-0000-000000000060" = @{
+                        id     = "00000000-0000-0000-0000-000000000060"
+                        status = 200
+                        body   = @{ value = $MockServicePrincipalAppRoleAssignments }
                     }
                 }
-            } -ParameterFilter { $Commandlet -eq "Get-MgBetaOrganization" -and $M365Environment -eq "gcc" } -ModuleName AADRiskyPermissionsHelper
+            } -ModuleName AADRiskyPermissionsHelper
+            Mock Resolve-ScubaOrganization {
+                return ,@([pscustomobject]@{
+                    "Id" = "00000000-0000-0000-0000-000000000000"
+                })
+            } -ParameterFilter { $M365Environment -eq "gcc" } -ModuleName AADRiskyPermissionsHelper
             Mock Invoke-GraphDirectly {
                 return $MockResourcePermissionCache
             }

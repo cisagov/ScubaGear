@@ -43,6 +43,7 @@ SCuBA controls have been [mapped](docs/misc/mappings.md) to both NIST SP 800-53 
     - [Power Platform](PowerShell/ScubaGear/baselines/powerplatform.md): Low-code application security settings
     - [SharePoint](PowerShell/ScubaGear/baselines/sharepoint.md): Document collaboration and access controls
     - [Teams](PowerShell/ScubaGear/baselines/teams.md): Communication and meeting security policies
+    - [Super Intelligence (SI)](PowerShell/ScubaGear/baselines/si.md): SI and SI Agents security and governance settings (in development)
 
   - [Removed Policies](PowerShell/ScubaGear/baselines/removedpolicies.md)
 
@@ -63,8 +64,9 @@ For more information review the [Configuration UI](docs/configuration/scubaconfi
 ### ScubaGear Output
 
 - **HTML Reports**: Interactive, user-friendly compliance reports. [Sample BaselineReports.html](PowerShell/ScubaGear/Sample-Reports/BaselineReports.html)
-- **JSON Output**: Structured results for reporting and parsing. [Sample ScubaResults.json](PowerShell/ScubaGear/Sample-Reports/ScubaResults_0d275954-350e-4a22.json)
+- **JSON Output**: Structured results for reporting and parsing. [Sample ScubaResults.json](PowerShell/ScubaGear/Sample-Reports/ScubaResults_df678ddd-66c2-4097.json)
 - **CSV Export**: Spreadsheet-compatible data for analysis. [Sample ScubaResults.csv](PowerShell/ScubaGear/Sample-Reports/ScubaResults.csv)
+- **Diff Reports**: Policy-by-policy changes between two runs, from [`Invoke-SCuBADiff`](docs/execution/diff.md). [Sample DiffReport.html](PowerShell/ScubaGear/Sample-Reports/DiffReports/DiffReport.html)
 
 ## Getting Started
 
@@ -125,6 +127,9 @@ Invoke-SCuBA -Version
 Invoke-SCuBA -ProductNames *
 ```
 
+> [!TIP]
+> To confirm which account and tenant a run used, run `Get-ScubaGearContext`. ScubaGear does not print them to the console. See [Confirming Which Account and Tenant Were Used](docs/execution/execution.md#confirming-which-account-and-tenant-were-used).
+
 ### 5. Build YAML configuration file
 
 ScubaGear uses a YAML configuration file to define how your environment should be evaluated. This file serves several important purposes:
@@ -184,6 +189,7 @@ Reset-ScubaGearDependencies
 
   - [Install from PSGallery](docs/installation/psgallery.md)
   - [Download from GitHub](docs/installation/github.md)
+  - [Run the Active Development Branch](docs/installation/activedevbranch.md)
   - [Uninstall](docs/installation/uninstall.md)
   - [Update](docs/installation/update.md)
 
@@ -193,6 +199,7 @@ Reset-ScubaGearDependencies
   - [Required Permissions](docs/prerequisites/permissions.md)
     - [Interactive Permissions](docs/prerequisites/interactive.md)
     - [Non-Interactive Permissions](docs/prerequisites/noninteractive.md)
+  - [Network Access](docs/prerequisites/networkaccess.md)
 
 ## Configuration & Usage
 
@@ -204,6 +211,7 @@ Reset-ScubaGearDependencies
 
 - [Execution Guide](docs/execution/execution.md)
 - [Understanding Reports](docs/execution/reports.md)
+- [Comparing Two Runs (Invoke-SCuBADiff)](docs/execution/diff.md)
 
 ### Troubleshooting & Support
 

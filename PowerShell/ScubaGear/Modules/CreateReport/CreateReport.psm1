@@ -1,3 +1,5 @@
+using module '..\ScubaConfig\ScubaConfig.psm1'
+
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath "..\Utility")
 
 function Get-RegoResult {
@@ -39,8 +41,14 @@ function Get-RegoResult {
     elseif ($MissingCommands.Count -gt 0) {
         $Result.DisplayString = "Error"
         $Result.SummaryKey = "Errors"
-        $MissingString = $MissingCommands -Join ", "
-        $Result.Details = "This test depends on the following command(s) which did not execute successfully: $($MissingString). See terminal output for more details."
+        # The Rego can supply ErrorDetails to explain a known failure and how to fix it
+        if (-not [string]::IsNullOrEmpty($Test.ErrorDetails)) {
+            $Result.Details = $Test.ErrorDetails
+        }
+        else {
+            $MissingString = $MissingCommands -Join ", "
+            $Result.Details = "This test depends on the following command(s) which did not execute successfully: $($MissingString). See terminal output for more details."
+        }
     }
     elseif ($Test.RequirementMet) {
         $Result.DisplayString = "Pass"
@@ -61,6 +69,11 @@ function Get-RegoResult {
         $Result.DisplayString = "Fail"
         $Result.SummaryKey = "Failures"
         $Result.Details = $Test.ReportDetails
+    }
+
+    # Rego report details mark emphasis with markdown bold, which the HTML report does not render
+    if (-not [string]::IsNullOrEmpty($Result.Details) -and $Result.Details.Contains('**')) {
+        $Result.Details = Resolve-HTMLMarkdown -OriginalString $Result.Details -HTMLReplace "bold"
     }
     $Result
 }
@@ -144,18 +157,19 @@ function New-Report {
     The report Home page and link tree will be named BaselineReports.html
     .Functionality
     Internal
+    .Notes
+    The BaselineName default values are pulled from the ScubaConfig schema.
     #>
     [CmdletBinding()]
     param (
         [Parameter(Mandatory=$true)]
         [ValidateNotNullOrEmpty()]
-        [ValidateSet("Teams", "EXO", "SecuritySuite", "AAD", "PowerPlatform", "SharePoint", "PowerBI", IgnoreCase = $false)]
+        [ValidateScript({ $_ -cin [ScubaConfig]::GetProductBaselineNames() })]
         [string]
         $BaselineName,
 
         [Parameter(Mandatory=$true)]
         [ValidateNotNullOrEmpty()]
-        [ValidateSet("Microsoft Teams", "Exchange Online", "Security Suite", "Azure Active Directory", "Microsoft Power Platform", "SharePoint Online", "Microsoft Power BI", IgnoreCase = $false)]
         [string]
         $FullName,
 
@@ -193,8 +207,8 @@ function New-Report {
         [object]
         $SecureBaselines
     )
-
-    $ScubaGitHubUrl = "https://github.com/cisagov/ScubaGear"
+    # Retrieve the Scuba GitHub URL from the configuration schema
+    $ScubaGitHubUrl = [ScubaConfig]::GetScubaGitHubUrl()
 
     $ProductSecureBaseline = $SecureBaselines.$BaselineName
 
@@ -265,6 +279,7 @@ function New-Report {
 
             if ($null -ne $Test){
                 $MissingCommands = $Test.Commandlet | Where-Object {$SettingsExport."$($BaselineName)_successful_commands" -notcontains $_}
+
                 $Result = Get-RegoResult -Test $Test -MissingCommands $MissingCommands -Control $Control
 
                 $Config = $SettingsExport.scuba_config
@@ -274,6 +289,9 @@ function New-Report {
 
                 # Add annotation if applicable
                 $Result.Details = Add-Annotation -Result $Result -Config $Config -ControlId $Control.Id
+
+                # Point failing controls at the table showing the policies they were evaluated against
+                $Result.Details += Get-PolicyTableLinkHtml -BaselineName $BaselineName -Test $Test -DisplayString $Result.DisplayString
 
                 # Declare annotation fields at the top level. If they exist, these fields need to be included
                 # in the control object regardless if the control is omitted, incorrect, or normal
@@ -305,6 +323,7 @@ function New-Report {
                         "Result"= "Omitted"
                         "Criticality"= $Test.Criticality
                         "Details"= $Details
+                        "NearMisses"=@($Test.NearMisses)
                         "OmittedEvaluationResult"=$Result.DisplayString
                         "OmittedEvaluationDetails"=$Result.Details
                         "IncorrectResult"="N/A"
@@ -336,6 +355,7 @@ function New-Report {
                         "Result"= "Incorrect result"
                         "Criticality"= $Test.Criticality
                         "Details"= $Result.Details
+                        "NearMisses"=@($Test.NearMisses)
                         "OmittedEvaluationResult"="N/A"
                         "OmittedEvaluationDetails"="N/A"
                         "IncorrectResult"=$Result.DisplayString
@@ -520,6 +540,11 @@ function New-Report {
     if ($BaselineName -eq "aad") {
         # The template HTML files contain embedded expressions (e.g., {AADWARNING}) which act as placeholders for where dynamic content is inserted.
         # This allows us to dynamically inject generated HTML sections into the final report output.
+        $BaselineSectionUrl = "$($ScubaGitHubUrl)/blob/v$($SettingsExport.module_version)/PowerShell/ScubaGear/baselines/aad.md#2-risk-based-policies"
+        $P2CoverageWarning = Get-P2LicenseCoverageWarning -SettingsExport $SettingsExport -BaselineUrl $BaselineSectionUrl
+        if ($P2CoverageWarning) {
+            $AADWarning += "<br/><br/>$P2CoverageWarning"
+        }
         $ReportHTML = $ReportHTML.Replace("{AADWARNING}", $AADWarning)
 
         # Only the AAD baseline will contain CAP data, otherwise $CapJson is set to null.
@@ -641,18 +666,8 @@ function New-Report {
     # Handle SecuritySuite-specific reporting
     if ($BaselineName -eq "securitysuite") {
         $SecuritySuiteConfig = $SettingsExport.scuba_config.SecuritySuite
-        $DefenderConfig = $SettingsExport.scuba_config.Defender
-
         $SensitiveUserConfig = $SecuritySuiteConfig.'MS.SECURITYSUITE.2.1v1'
-        if ($null -eq $SensitiveUserConfig) {
-            $SensitiveUserConfig = $DefenderConfig.'MS.DEFENDER.2.1v1'
-        }
-
         $PartnerDomainConfig = $SecuritySuiteConfig.'MS.SECURITYSUITE.2.3v1'
-        if ($null -eq $PartnerDomainConfig) {
-            $PartnerDomainConfig = $DefenderConfig.'MS.DEFENDER.2.3v1'
-        }
-
         $SensitiveUsers = @()
         if ($null -ne $SensitiveUserConfig -and $null -ne $SensitiveUserConfig.SensitiveUsers) {
             $SensitiveUsers = @($SensitiveUserConfig.SensitiveUsers)
@@ -667,6 +682,12 @@ function New-Report {
         $PartnerDomainsJson = ConvertTo-Json @($PartnerDomains)
         $AntiPhishPoliciesJson = ConvertTo-Json @($SettingsExport.anti_phish_policies) -Depth 5
         $AntiPhishRulesJson = ConvertTo-Json @($SettingsExport.anti_phish_rules) -Depth 5
+        $AntiSpamPoliciesJson = ConvertTo-Json @($SettingsExport.hosted_content_filter_policies) -Depth 5
+        $AntiSpamRulesJson = ConvertTo-Json @($SettingsExport.hosted_content_filter_rules) -Depth 5
+        $OutboundSpamPoliciesJson = ConvertTo-Json @($SettingsExport.outbound_spam_policies) -Depth 5
+        $OutboundSpamRulesJson = ConvertTo-Json @($SettingsExport.outbound_spam_rules) -Depth 5
+        $AntiMalwarePoliciesJson = ConvertTo-Json @($SettingsExport.anti_malware_policies) -Depth 5
+        $AntiMalwareRulesJson = ConvertTo-Json @($SettingsExport.anti_malware_rules) -Depth 5
         $ProtectionPolicyRulesJson = ConvertTo-Json @($SettingsExport.protection_policy_rules) -Depth 5
         $AcceptedDomainsJson = ConvertTo-Json @($SettingsExport.accepted_domains) -Depth 5
     }
@@ -675,6 +696,12 @@ function New-Report {
         $PartnerDomainsJson = "null"
         $AntiPhishPoliciesJson = "null"
         $AntiPhishRulesJson = "null"
+        $AntiSpamPoliciesJson = "null"
+        $AntiSpamRulesJson = "null"
+        $OutboundSpamPoliciesJson = "null"
+        $OutboundSpamRulesJson = "null"
+        $AntiMalwarePoliciesJson = "null"
+        $AntiMalwareRulesJson = "null"
         $ProtectionPolicyRulesJson = "null"
         $AcceptedDomainsJson = "null"
     }
@@ -739,6 +766,12 @@ function New-Report {
         "<script type='application/json' id='securitysuite-partner-domains-json'> $($PartnerDomainsJson) </script>"
         "<script type='application/json' id='securitysuite-anti-phish-policies-json'> $($AntiPhishPoliciesJson) </script>"
         "<script type='application/json' id='securitysuite-anti-phish-rules-json'> $($AntiPhishRulesJson) </script>"
+        "<script type='application/json' id='securitysuite-anti-spam-policies-json'> $($AntiSpamPoliciesJson) </script>"
+        "<script type='application/json' id='securitysuite-anti-spam-rules-json'> $($AntiSpamRulesJson) </script>"
+        "<script type='application/json' id='securitysuite-outbound-spam-policies-json'> $($OutboundSpamPoliciesJson) </script>"
+        "<script type='application/json' id='securitysuite-outbound-spam-rules-json'> $($OutboundSpamRulesJson) </script>"
+        "<script type='application/json' id='securitysuite-anti-malware-policies-json'> $($AntiMalwarePoliciesJson) </script>"
+        "<script type='application/json' id='securitysuite-anti-malware-rules-json'> $($AntiMalwareRulesJson) </script>"
         "<script type='application/json' id='securitysuite-protection-policy-rules-json'> $($ProtectionPolicyRulesJson) </script>"
         "<script type='application/json' id='securitysuite-accepted-domains-json'> $($AcceptedDomainsJson) </script>"
     ) -join "`n"
@@ -880,7 +913,7 @@ function Import-SecureBaseline{
     param (
         [Parameter(Mandatory=$true)]
         [ValidateNotNullOrEmpty()]
-        [ValidateSet("teams", "exo", "defender", "securitysuite", "aad", "powerplatform", "sharepoint", 'powerbi', IgnoreCase = $false)]
+        [ValidateSet("teams", "exo", "securitysuite", "aad", "powerplatform", "sharepoint", 'powerbi', 'si', IgnoreCase = $false)]
         [string[]]
         $ProductNames,
         [Parameter(Mandatory = $false)]
@@ -927,11 +960,19 @@ function Import-SecureBaseline{
                     }
 
                     # This assumes that the value is on the immediate next line after the ID and ends in a period.
+                    # A closing quote after that period (.") is still the end of the sentence.
                     $LineAdvance = 1;
                     $MaxLineSearch = 20;
                     $Value = ([string]$MdLines[$LineNumber+$LineAdvance]).Trim()
                     $IsMalformedDescription = $false
                     $IsList = $false
+                    # Straight and curly quotes. Trimmed only to detect the terminator; $Value itself is unchanged.
+                    $ClosingQuotes = [char[]]@(
+                        '"',
+                        "'",
+                        [char]0x201D, # right double quote
+                        [char]0x2019  # right single quote
+                    )
 
                     try {
                         if ([string]::IsNullOrWhiteSpace($Value)){
@@ -942,7 +983,7 @@ function Import-SecureBaseline{
 
                         # Processing multiline description.
                         # TODO: Improve processing GitHub issue #526
-                        while ($Value.Substring($Value.Length-1,1) -ne "."){
+                        while (-not $Value.TrimEnd($ClosingQuotes).EndsWith('.')){
                             $LineAdvance++
 
                             if ($Value -match [regex]::Escape("<!--")){
@@ -1096,6 +1137,52 @@ function Resolve-HTMLMarkdown{
     }
 }
 
+function Get-PolicyTableLinkHtml {
+    <#
+    .Description
+    Generates a link from a failing Security Suite control to the report table that
+    shows the policies the control was evaluated against. The table is chosen by the
+    cmdlet the control's test ran, so a control only links to a table built from the
+    same policy objects.
+    .Functionality
+    Internal
+    #>
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory=$true)]
+        [ValidateNotNullOrEmpty()]
+        [string]
+        $BaselineName,
+
+        [Parameter(Mandatory=$false)]
+        [object]
+        $Test,
+
+        [Parameter(Mandatory=$false)]
+        [string]
+        $DisplayString
+    )
+
+    if ($BaselineName -ne "SecuritySuite") { return "" }
+    if ($DisplayString -notin @("Fail", "Warning")) { return "" }
+
+    # The anchor is the table's CSS class, which SecuritySuiteTableFunctions.js also sets as
+    # the id on the table heading, so the link and its target share one literal.
+    $PolicyTables = [ordered]@{
+        "Get-MalwareFilterPolicy"       = "anti-malware"
+        "Get-AntiPhishPolicy"           = "anti-phish"
+        "Get-HostedContentFilterPolicy" = "anti-spam"
+        "Get-HostedOutboundSpamFilterPolicy" = "outbound-spam"
+    }
+    foreach ($Cmdlet in $PolicyTables.Keys) {
+        if ($Test.Commandlet -contains $Cmdlet) {
+            $Table = $PolicyTables[$Cmdlet]
+            return "<br/><a href='#securitysuite-$Table-policies-table'>View all $Table policies</a>"
+        }
+    }
+    return ""
+}
+
 function Get-IndicatorHtml {
     <#
     .Description
@@ -1124,7 +1211,7 @@ function Get-IndicatorHtml {
         return ""
     }
 
-    $ScubaGitHubUrl = "https://github.com/cisagov/ScubaGear"
+    $ScubaGitHubUrl = [ScubaConfig]::GetScubaGitHubUrl()
     $IndicatorHtml = "<div class='policy-indicators'>"
 
     foreach ($Indicator in $Indicators) {
@@ -1152,6 +1239,56 @@ function Get-IndicatorHtml {
 
     $IndicatorHtml += "</div>"
     return $IndicatorHtml
+}
+
+function Get-P2LicenseCoverageWarning {
+    <#
+    .SYNOPSIS
+    Returns an HTML warning when fewer enabled member users hold a Microsoft Entra ID P2 license than there are enabled member users.
+
+    .DESCRIPTION
+    The user risk and sign-in risk policy checks in section 2 of the Entra ID baseline only protect users who are
+    assigned a P2 license. The provider exports the enabled member user count and how many of them hold P2. The
+    warning follows the same rules as the Rego report details: it needs a tenant with P2, known counts, and a gap.
+    An empty string is returned when no warning is needed, including for exports from older versions of ScubaGear.
+
+    .PARAMETER SettingsExport
+    The provider settings export, with the p2_license_coverage and service_plans properties.
+
+    .PARAMETER BaselineUrl
+    Link to the section of the Entra ID baseline that describes the license requirement.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        $SettingsExport,
+
+        [Parameter(Mandatory = $true)]
+        [string]
+        $BaselineUrl
+    )
+
+    $Coverage = $SettingsExport.p2_license_coverage
+    if ($null -eq $Coverage) {
+        return ""
+    }
+
+    # The provider exports -1 when a count could not be read
+    $Enabled = 0
+    $Licensed = 0
+    if (-not [int]::TryParse([string]$Coverage.EnabledMemberUsers, [ref]$Enabled) -or
+        -not [int]::TryParse([string]$Coverage.P2LicensedEnabledMemberUsers, [ref]$Licensed)) {
+        return ""
+    }
+
+    $TenantHasP2 = @($SettingsExport.service_plans | Where-Object { $_.ServicePlanName -eq "AAD_PREMIUM_P2" }).Count -gt 0
+    if (-not $TenantHasP2 -or $Enabled -le 0 -or $Licensed -lt 0 -or $Licensed -ge $Enabled) {
+        return ""
+    }
+
+    return "<b>License coverage:</b> Only $Licensed of $Enabled enabled member users are assigned a license that includes Microsoft Entra ID P2.
+    Users without a P2 license are not evaluated by the user risk and sign-in risk policy checks (MS.AAD.2.x) and remain unprotected, even where those checks pass.
+    Assign P2 licenses to all users who should be protected.
+    See the <a href=`"$BaselineUrl`" target=`"_blank`">license requirements for the risk-based policies</a>."
 }
 
 Export-ModuleMember -Function @(

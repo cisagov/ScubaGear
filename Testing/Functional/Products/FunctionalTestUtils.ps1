@@ -1,5 +1,5 @@
 $UtilityModulePath = Join-Path -Path $PSScriptRoot -ChildPath "../../../PowerShell/ScubaGear/Modules/Utility/Utility.psm1" -Resolve
-Import-Module $UtilityModulePath -Function Get-Utf8NoBom, Set-Utf8NoBom
+Import-Module $UtilityModulePath -Function Get-Utf8NoBom, Set-Utf8NoBom, Get-HttpResponseDetails, Get-HttpRetryInfo
 
 function Get-FunctionalTestHeaderValue {
   param(
@@ -47,80 +47,6 @@ function Get-FunctionalTestHeaderValue {
   # }
 
   # return [string]$Property.Value
-}
-
-# This function will parse an HTTP response object returned from a call to Invoke-WebRequest and return a nicely formatted string with
-#   the status code, headers and response body to aid in troubleshooting.
-# Handles three distinct shapes: the WebResponseObject Invoke-WebRequest returns directly on success,
-#   System.Net.HttpWebResponse (PS 5.1 exception .Response), and System.Net.Http.HttpResponseMessage (PS 7+ exception .Response).
-function Get-HttpResponseDetails {
-  param(
-    [Parameter(Mandatory = $true)] $HttpResponseObject,
-    # Only used for HttpResponseMessage: PS 7+ disposes the content stream by the time we get here,
-    # so the body (when parseable) has to come from the caller's $ErrorRecord.ErrorDetails.Message instead.
-    [string] $ErrorDetailsMessage
-  )
-
-  $StringBuffer = [System.Text.StringBuilder]::new()
-  [void]$StringBuffer.AppendLine("`nResponse Type : $($HttpResponseObject.GetType().FullName)")
-
-  if ($HttpResponseObject -is [Microsoft.PowerShell.Commands.WebResponseObject]) {
-    # Direct return value of Invoke-WebRequest (e.g. HTTP 202/3xx) - Content is already a string.
-    [void]$StringBuffer.AppendLine("Status Code   : $([int]$HttpResponseObject.StatusCode)")
-    [void]$StringBuffer.AppendLine("Status Text   : $($HttpResponseObject.StatusDescription)")
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Response Headers ===")
-    foreach ($HeaderName in $HttpResponseObject.Headers.Keys) {
-      [void]$StringBuffer.AppendLine("${HeaderName}: $($HttpResponseObject.Headers[$HeaderName])")
-    }
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Raw Response Body ===")
-    [void]$StringBuffer.AppendLine($(if ([string]::IsNullOrWhiteSpace($HttpResponseObject.Content)) { "Empty response body." } else { $HttpResponseObject.Content }))
-  }
-  elseif ($HttpResponseObject.GetType().FullName -eq 'System.Net.Http.HttpResponseMessage') {
-    # PowerShell 7+ HttpResponseException.Response
-    [void]$StringBuffer.AppendLine("Status Code   : $([int]$HttpResponseObject.StatusCode)")
-    [void]$StringBuffer.AppendLine("Status Text   : $($HttpResponseObject.ReasonPhrase)")
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Response Headers ===")
-    foreach ($Header in $HttpResponseObject.Headers) {
-      [void]$StringBuffer.AppendLine("$($Header.Key): $($Header.Value -join ', ')")
-    }
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Raw Response Body ===")
-    [void]$StringBuffer.AppendLine($(if ([string]::IsNullOrWhiteSpace($ErrorDetailsMessage)) { "Empty response body." } else { $ErrorDetailsMessage }))
-  }
-  else {
-    # PowerShell 5.1 WebException.Response (System.Net.HttpWebResponse)
-    [void]$StringBuffer.AppendLine("Status Code   : $([int]$HttpResponseObject.StatusCode)")
-    [void]$StringBuffer.AppendLine("Status Text   : $($HttpResponseObject.StatusDescription)")
-    [void]$StringBuffer.AppendLine("Content Type  : $($HttpResponseObject.ContentType)")
-    [void]$StringBuffer.AppendLine("Content Length: $($HttpResponseObject.ContentLength)")
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Response Headers ===")
-    foreach ($HeaderName in $HttpResponseObject.Headers.AllKeys) {
-      [void]$StringBuffer.AppendLine("${HeaderName}: $($HttpResponseObject.Headers[$HeaderName])")
-    }
-    [void]$StringBuffer.AppendLine("")
-    [void]$StringBuffer.AppendLine("=== Raw Response Body ===")
-    $HttpResponseStream = $HttpResponseObject.GetResponseStream()
-    if ($null -eq $HttpResponseStream) {
-      [void]$StringBuffer.AppendLine("No response stream in Error.Exception.Response object.")
-    }
-    else {
-      $HttpResponseReader = New-Object System.IO.StreamReader($HttpResponseStream)
-      try {
-        $ResponseBody = $HttpResponseReader.ReadToEnd()
-      }
-      finally {
-        $HttpResponseReader.Dispose()
-        $HttpResponseStream.Dispose()
-      }
-      [void]$StringBuffer.AppendLine($(if ([string]::IsNullOrWhiteSpace($ResponseBody)) { "Empty response body." } else { $ResponseBody }))
-    }
-  }
-
-  return $StringBuffer.ToString()
 }
 
 function Resolve-FunctionalTestPollingUri {
@@ -336,10 +262,12 @@ function Invoke-FunctionalExoRestRequest {
 
     } catch {
       $Message = $_.Exception.Message
+      $RetryInfo = Get-HttpRetryInfo -Exception $_.Exception
 
-      # Detect HTTP status codes from Invoke-FunctionalTestRestRequest exception messages
-      $StatusCode = 0
-      if ($Message -match 'status code (\d+)') {
+      # Invoke-FunctionalTestRestRequest rethrows the original web exception, so the real status code is on
+      # the response. The message match only covers the errors it throws itself ("unexpected HTTP status code 500").
+      $StatusCode = $RetryInfo.StatusCode
+      if ($StatusCode -eq 0 -and $Message -match 'status code (\d+)') {
         $StatusCode = [int]$Matches[1]
       }
 
@@ -351,17 +279,18 @@ function Invoke-FunctionalExoRestRequest {
         return $null
       }
 
-      # Retry on transient HTTP errors
-      $IsTransient = $StatusCode -in @(429, 500, 502, 503, 504)
+      # Retry on transient HTTP errors and on requests that never got a response (timeouts, dropped connections).
+      # A retried New-* that actually went through the first time fails with "already exists", which is no worse
+      # than failing on the timeout.
+      $IsTransient = $RetryInfo.IsNetworkError -or ($StatusCode -in @(429, 500, 502, 503, 504))
       if ($IsTransient -and $Attempt -lt $MaxRetries) {
         $Delay = $BaseDelaySeconds * [math]::Pow(2, $Attempt - 1)
-
-        # Honor Retry-After for 429
-        if ($StatusCode -eq 429 -and $Message -match 'Retry-After:\s*(\d+)') {
-          $Delay = [math]::Max($Delay, [int]$Matches[1])
+        if ($RetryInfo.RetryAfterSeconds -gt 0) {
+          $Delay = [math]::Max($Delay, $RetryInfo.RetryAfterSeconds)
         }
 
-        Write-Information "[EXO] $CmdletName failed with HTTP $StatusCode (attempt $Attempt/$MaxRetries). Retrying in ${Delay}s..." -InformationAction Continue
+        $Reason = if ($RetryInfo.IsNetworkError) { "got no response ($Message)" } else { "failed with HTTP $StatusCode" }
+        Write-Information "[EXO] $CmdletName $Reason (attempt $Attempt/$MaxRetries). Retrying in ${Delay}s..." -InformationAction Continue
         Start-Sleep -Seconds $Delay
         continue
       }
@@ -1800,6 +1729,91 @@ function Set-PowerBITenantSetting {
 }
 
 # -----------------------------------------------------------------------
+# SharePoint tenant sharing changes are eventually-consistent: dependent fields
+# (ODBSharingCapability, *AnonymousLinkType, EmailAttestation*) are rejected with a
+# 400/500 until a just-changed SharingCapability finishes propagating. These helpers give
+# Set-SPOTenant the same poll/retry resilience the EXO and Power Platform wrappers have.
+function Invoke-SPOTenantPost {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [hashtable]$Headers,
+        [Parameter(Mandatory = $true)] [string]$Body,
+        [int]$MaxRetries = 5,
+        [int]$BaseDelaySeconds = 5
+    )
+    for ($Attempt = 1; $Attempt -le $MaxRetries; $Attempt++) {
+        try {
+            return Invoke-FunctionalTestRestRequest -Uri "$script:SPOAdminUrl/_api/SPO.Tenant" `
+                -Method POST -Headers $Headers -Body $Body
+        }
+        catch {
+            $Message = $_.Exception.Message
+            $StatusCode = 0
+            if ($Message -match '\((\d{3})\)') { $StatusCode = [int]$Matches[1] }
+            elseif ($Message -match 'status code (\d+)') { $StatusCode = [int]$Matches[1] }
+            # 400/500 here are the tenant rejecting a dependent field before the SharingCapability
+            # change has propagated; retry them alongside transient throttling/5xx.
+            $Retryable = $StatusCode -in @(400, 429, 500, 502, 503, 504)
+            if ($Retryable -and $Attempt -lt $MaxRetries) {
+                $Delay = [math]::Min(60, $BaseDelaySeconds * [math]::Pow(2, $Attempt - 1))
+                Write-Information "[SPO] SPO.Tenant POST failed with HTTP $StatusCode (attempt $Attempt/$MaxRetries). Retrying in ${Delay}s..." -InformationAction Continue
+                Start-Sleep -Seconds $Delay
+                continue
+            }
+            throw
+        }
+    }
+}
+
+function Wait-SPOTenantSettings {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [hashtable]$Expected,
+        [int]$MaxAttempts = 12,
+        [int]$DelaySeconds = 5
+    )
+    # Fields excluded from read-your-writes verification:
+    #  - __metadata / free-form domain lists can't be reliably string-compared.
+    #  - DefaultSharingLinkType/DefaultLinkPermission (esp. =None) are transient: SharePoint
+    #    normalizes them shortly after the write, so polling never converges and would push the
+    #    assessment read past the applied value. The assessment must read those immediately.
+    # Everything else is polled until read-your-writes consistent.
+    $SkipFields = @(
+        'SharingBlockedDomainList', 'SharingAllowedDomainList', '__metadata',
+        'DefaultSharingLinkType', 'DefaultLinkPermission'
+    )
+    $Targets = @{}
+    foreach ($Key in $Expected.Keys) {
+        if ($Key -in $SkipFields) { continue }
+        $Targets[$Key] = $Expected[$Key]
+    }
+    if ($Targets.Count -eq 0) { return }
+
+    $GetHeaders = @{
+        Authorization  = "Bearer $script:SPOAccessToken"
+        Accept         = "application/json;odata=verbose"
+        "Content-Type" = "application/json;odata=verbose"
+    }
+    for ($Attempt = 1; $Attempt -le $MaxAttempts; $Attempt++) {
+        try {
+            $Tenant = (Invoke-FunctionalTestRestRequest -Uri "$script:SPOAdminUrl/_api/SPO.Tenant" `
+                -Method GET -Headers $GetHeaders).d
+            $AllMatch = $true
+            foreach ($Key in $Targets.Keys) {
+                # String compare normalizes int/bool JSON values (e.g. 1, False) uniformly.
+                if ("$($Tenant.$Key)" -ne "$($Targets[$Key])") { $AllMatch = $false; break }
+            }
+            if ($AllMatch) { return }
+        }
+        catch {
+            Write-Information "[SPO] Polling tenant settings failed (attempt $Attempt/$MaxAttempts): $($_.Exception.Message)" -InformationAction Continue
+        }
+        if ($Attempt -lt $MaxAttempts) { Start-Sleep -Seconds $DelaySeconds }
+    }
+    Write-Information "[SPO] Tenant settings did not reach expected values after $MaxAttempts attempt(s); proceeding anyway." -InformationAction Continue
+}
+
+# -----------------------------------------------------------------------
 # SharePoint Online REST wrapper for functional test preconditions.
 # Replaces the removed Microsoft.Online.SharePoint.PowerShell Set-SPOTenant
 # cmdlet. $script:SPOAdminUrl and $script:SPOAccessToken must be set by
@@ -1858,8 +1872,11 @@ function Set-SPOTenant {
             SharingCapability = $SharingCapabilityMap[$SharingCapability]
         }
 
-        Invoke-FunctionalTestRestRequest -Uri "$script:SPOAdminUrl/_api/SPO.Tenant" -Method POST `
-            -Headers $Headers -Body ($FirstBody | ConvertTo-Json -Depth 5)
+        Invoke-SPOTenantPost -Headers $Headers -Body ($FirstBody | ConvertTo-Json -Depth 5)
+
+        # Wait for the SharingCapability change to propagate before sending dependent fields;
+        # SPO rejects ODB/anonymous-link/attestation fields until it is live.
+        Wait-SPOTenantSettings -Expected @{ SharingCapability = $SharingCapabilityMap[$SharingCapability] }
 
         # Second call: remaining fields (skip SharingCapability)
         $RestBody = @{ "__metadata" = @{ "type" = "Microsoft.Online.SharePoint.TenantAdministration.Tenant" } }
@@ -1878,8 +1895,10 @@ function Set-SPOTenant {
         }
 
         if ($RestBody.Count -gt 1) {
-            Invoke-FunctionalTestRestRequest -Uri "$script:SPOAdminUrl/_api/SPO.Tenant" -Method POST `
-                -Headers $Headers -Body ($RestBody | ConvertTo-Json -Depth 5)
+            Invoke-SPOTenantPost -Headers $Headers -Body ($RestBody | ConvertTo-Json -Depth 5)
+            # Read-your-writes: block until the dependent settings are visible so the
+            # subsequent ScubaGear assessment doesn't read stale (pre-change) values.
+            Wait-SPOTenantSettings -Expected $RestBody
         }
         return
     }
@@ -1901,8 +1920,10 @@ function Set-SPOTenant {
         $Body[$Param] = $Mapped
     }
 
-    Invoke-FunctionalTestRestRequest -Uri "$script:SPOAdminUrl/_api/SPO.Tenant" -Method POST `
-        -Headers $Headers -Body ($Body | ConvertTo-Json -Depth 5)
+    Invoke-SPOTenantPost -Headers $Headers -Body ($Body | ConvertTo-Json -Depth 5)
+    # Read-your-writes: block until the settings are visible so the subsequent
+    # ScubaGear assessment doesn't read stale (pre-change) values.
+    Wait-SPOTenantSettings -Expected $Body
 }
 
 # Helper functions for functional test
@@ -1925,6 +1946,11 @@ function IsEquivalence{
     # Normalize input strings to avoid brittle HTML comparisons
     $normalize = {
       param($s)
+      # CreateReport.psm1 appends an in-page link (e.g. "View all CA policies", the Security
+      # Suite policy tables) to the rendered Details column for some controls. That link is
+      # not included in the rego output's ReportDetails, so we have to drop the link from
+      # the functional test output.
+      $s = $s -replace '<a\s[^>]*href\s*=\s*["'']#[^"'']*["''][^>]*>[^<]*</a>\.?', ''
       ($s -replace '<br>', '<br/>' -replace '&amp;', '&' -replace '<[^>]+>', '').Trim()
     }
     $First = & $normalize $First
@@ -2390,6 +2416,39 @@ function UpdateCachedHighRiskBlockPoliciesToLowRisk {
           $Policy.Conditions.UserRiskLevels -contains "high"
       ) {
           $Policy.Conditions.UserRiskLevels = @("low")
+      }
+  }
+
+  PublishProviderExport -OutputFolder $OutputFolder -Export $ProviderExport
+}
+
+function DisableCachedGuestUserRiskBlockPolicies {
+  <#
+    .SYNOPSIS
+      For cached CA policy test scenarios, disable any existing policy that blocks high user risk for all users
+      or for guest and external users, so the MS.AAD.2.6v1 test cases are not satisfied by a policy in the tenant.
+    .PARAMETER OutputFolder
+      The folder containing the original and updated provider settings exports.
+  #>
+  [CmdletBinding()]
+  param (
+      [Parameter(Mandatory = $true)]
+      [ValidateNotNullOrEmpty()]
+      [string]
+      $OutputFolder
+  )
+
+  $ProviderExport = LoadProviderExport($OutputFolder)
+
+  foreach ($Policy in $ProviderExport.conditional_access_policies) {
+      $TargetsGuests = ($Policy.Conditions.Users.IncludeUsers -contains "All") -or
+          ($null -ne $Policy.Conditions.Users.IncludeGuestsOrExternalUsers)
+      if (
+          $TargetsGuests -and
+          $Policy.GrantControls.BuiltInControls -contains "block" -and
+          $Policy.Conditions.UserRiskLevels -contains "high"
+      ) {
+          $Policy.State = "disabled"
       }
   }
 

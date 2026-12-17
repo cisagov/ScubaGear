@@ -35,12 +35,12 @@ function Resolve-ScASchemaPath {
 function Resolve-ScAConfigSchemaPath {
     <#
     .SYNOPSIS
-    Resolves the canonical ScubaGear config schema (Modules/ScubaConfig/ScubaConfigSchema.json),
+    Resolves the canonical ScubaGear config schema (schemas/ScubaConfigSchema.json),
     the single source of truth for which policies are configurable via exclusions/allow-lists.
     #>
-    # Engine lives in Modules/ScubaConfigApp/ScubaConfigAnalyzer -> config schema is two levels
+    # Engine lives in Modules/ScubaConfigApp/ScubaConfigAnalyzer -> schemas folder is three levels
     # up (resolve from the analyzer root, not this helper folder).
-    $candidate = Join-Path $syncHash.ScAModuleRoot '..\..\ScubaConfig\ScubaConfigSchema.json'
+    $candidate = Join-Path $syncHash.ScAModuleRoot '..\..\..\schemas\ScubaConfigSchema.json'
     if (Test-Path $candidate) { return (Resolve-Path $candidate).Path }
 
     # Return the candidate path even if it doesn't exist (caller can handle the missing file).
@@ -52,13 +52,16 @@ function Import-ScAConfigurableMap {
     .SYNOPSIS
     Loads per-policy exclusion mappings + product capabilities from the canonical ScubaGear
     config schema so configurability is JSON-driven (never hardcoded). Populates
-    $syncHash.ScAConfigurableMap (control id -> supported exclusion types) and
+    $syncHash.ScAConfigurableMap (control id -> supported exclusion types),
+    $syncHash.ScAExclusionRelationships (parent control id -> @{ Dependents; Note }, from
+    schemaMetadata.policyExclusionRelationships) and
     $syncHash.ScAProductCapabilities. Safe when the schema is missing (empty maps).
     #>
     param([string]$ConfigSchemaPath)
 
     $syncHash.ScAConfigurableMap     = @{}
     $syncHash.ScAProductCapabilities = @{}
+    $syncHash.ScAExclusionRelationships = @{}
     # Ensure the config schema path is valid before attempting to import.
     if (-not $ConfigSchemaPath -or -not (Test-Path $ConfigSchemaPath)) {
         Write-Verbose "Config schema not found - configurability tagging disabled."
@@ -70,6 +73,16 @@ function Import-ScAConfigurableMap {
         if ($meta.policyExclusionMappings) {
             foreach ($p in $meta.policyExclusionMappings.PSObject.Properties) {
                 if ($p.Name -notmatch '^_') { $syncHash.ScAConfigurableMap[$p.Name] = @($p.Value) }
+            }
+        }
+        # Parent policy -> dependent policies that read its exemptions, plus an explanatory note.
+        if ($meta.policyExclusionRelationships) {
+            foreach ($p in $meta.policyExclusionRelationships.PSObject.Properties) {
+                if ($p.Name -match '^_') { continue }
+                $syncHash.ScAExclusionRelationships[$p.Name] = @{
+                    Dependents = @($p.Value.dependents | Where-Object { $_ })
+                    Note       = [string]$p.Value.note
+                }
             }
         }
         # Read and parse the product capabilities from the config schema JSON.
@@ -131,12 +144,15 @@ function Import-ScAAnalyzerRules {
             $syncHash.ScAExclusionDefinitions[$exclusion.Name] = $exclusion.Value
         }
     }
+
+    # Imported-config keys that are paths on the machine that produced the results.
+    $syncHash.ScAMachineSpecificConfigKeys = if ($AnalyzerSchema.importedConfig.machineSpecificKeys) { @($AnalyzerSchema.importedConfig.machineSpecificKeys) } else { @() }
 }
 
 function Import-ScAApiCatalog {
     <#
     .SYNOPSIS
-    Loads ScubaGearApiCatalog.json (moduleCmdlet -> entry) so API resource paths and
+    Loads ScubaGearApiCatalog.json (functionName -> entry) so API resource paths and
     least permissions come from the catalog, never from hardcoded URLs in this module.
     #>
     param([string]$ApiCatalogPath)
@@ -146,11 +162,11 @@ function Import-ScAApiCatalog {
     # If no API catalog path is provided, resolve the default path relative to the module.
     if (-not $ApiCatalogPath) { $ApiCatalogPath = Resolve-ScASchemaPath -FileName 'ScubaGearApiCatalog.json' }
     if (-not (Test-Path $ApiCatalogPath)) { Write-Warning "API catalog not found: $ApiCatalogPath"; return }
-    
+
     try {
         # Read and parse the API catalog JSON file.
         $catalog = Get-Content $ApiCatalogPath -Raw | ConvertFrom-Json
-        foreach ($e in @($catalog)) { if ($e.moduleCmdlet) { $syncHash.ScAApiCatalog[[string]$e.moduleCmdlet] = $e } }
+        foreach ($e in @($catalog)) { if ($e.functionName) { $syncHash.ScAApiCatalog[[string]$e.functionName] = $e } }
     } catch {
         Write-Warning "Failed to read API catalog '$ApiCatalogPath': $($_.Exception.Message)"
     }
@@ -160,7 +176,7 @@ function Resolve-ScAApiResource {
     <#
     .SYNOPSIS
     Builds a Graph request URI for a named analyzer operation by resolving its cmdlet to
-    an apiResource in ScubaGearApiCatalog.json. resultKind: collection (list) | byId
+    an endpointPath in ScubaGearApiCatalog.json. resultKind: collection (list) | byId
     (single item, {id} substituted) | byAppId (service principal by appId). Returns $null
     when the operation or catalog entry is unknown (caller falls back gracefully).
     #>
@@ -174,7 +190,7 @@ function Resolve-ScAApiResource {
 
     # Retrieve the catalog entry for the resolved cmdlet and extract the API resource, filter, and selection parameters.
     $entry    = $syncHash.ScAApiCatalog[$cmd]
-    $resource = [string]$entry.apiResource
+    $resource = [string]$entry.endpointPath
     if (-not $resource) { return $null }
 
     # Determine the filter to apply to the API request based on the catalog entry.
@@ -259,6 +275,43 @@ function Remove-ScAHtml {
     $clean = [System.Net.WebUtility]::HtmlDecode($clean)
     # Trim any leading or trailing whitespace from the cleaned text.
     return $clean.Trim()
+}
+
+function Import-ScADocumentedBaselines {
+    <#
+    .SYNOPSIS
+    Loads policy id -> documented policy from ScubaBaselines.json.
+    The analyzer uses this for the policy statement, section, and criticality
+    instead of keeping a second copy of that text in the validation schema.
+    #>
+    param([string]$Path)
+
+    $map = @{}
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $map }
+
+    $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    if (-not $document.baselines) { return $map }
+
+    foreach ($product in $document.baselines.PSObject.Properties) {
+        foreach ($policy in @($product.Value)) {
+            if ($policy.id) { $map[[string]$policy.id] = $policy }
+        }
+    }
+    return $map
+}
+
+function ConvertTo-ScACriticalityLabel {
+    <#
+    .SYNOPSIS
+    Turns a baseline criticality (SHALL / SHOULD) into the label the analyzer shows.
+    #>
+    param([AllowNull()][string]$Criticality)
+
+    switch -Regex ([string]$Criticality) {
+        '^SHALL$'  { return 'Shall' }
+        '^SHOULD$' { return 'Should' }
+        default    { return ([string]$Criticality).Trim() }
+    }
 }
 
 function Get-ScAValidationSchema {

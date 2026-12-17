@@ -1,5 +1,4 @@
-Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../../Utility/Utility.psm1") -Function Invoke-ScubaRestMethod
-Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../../Permissions/PermissionsHelper.psm1") -Function Get-ScubaGearPermissions
+Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../../Utility/Utility.psm1") -Function Invoke-ScubaRestMethod, Get-ScubaGearServiceEndpoint, Get-ScubaGearOAuthScope, Get-ScubaGearRestEndpoint, Get-ScubaRestRetryDefaults
 
 function Get-PowerPlatformBaseUrl {
     <#
@@ -15,7 +14,7 @@ function Get-PowerPlatformBaseUrl {
         [string]$M365Environment
     )
 
-    return Get-ScubaGearPermissions -Product powerplatform -OutAs endpoint -Environment $M365Environment
+    return Get-ScubaGearServiceEndpoint -Product powerplatform -Environment $M365Environment
 }
 
 function Get-PowerPlatformScope {
@@ -32,7 +31,7 @@ function Get-PowerPlatformScope {
         [string]$M365Environment
     )
 
-    return Get-ScubaGearPermissions -Product powerplatform -OutAs oauthScope -Environment $M365Environment
+    return Get-ScubaGearOAuthScope -Product powerplatform -Environment $M365Environment
 }
 
 function Get-PowerPlatformTenantSettingsRest {
@@ -53,9 +52,10 @@ function Get-PowerPlatformTenantSettingsRest {
         [string]$AccessToken
     )
 
-    $Endpoint = "/providers/Microsoft.BusinessAppPlatform/listTenantSettings?api-version=2023-06-01"
+    $Endpoint = Get-ScubaGearRestEndpoint -FunctionName 'Get-PowerPlatformTenantSettingsRest'
+    $Retry = Get-ScubaRestRetryDefaults
 
-    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "POST"
+    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "POST" @Retry
     return $Response
 }
 
@@ -78,9 +78,10 @@ function Get-PowerPlatformEnvironmentsRest {
         [string]$AccessToken
     )
 
-    $Endpoint = "/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2023-06-01"
+    $Endpoint = Get-ScubaGearRestEndpoint -FunctionName 'Get-PowerPlatformEnvironmentsRest'
+    $Retry = Get-ScubaRestRetryDefaults
 
-    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET"
+    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET" @Retry
 
     $Environments = @()
     if ($Response.value) {
@@ -117,9 +118,10 @@ function Get-PowerPlatformDlpPoliciesRest {
         [string]$AccessToken
     )
 
-    $Endpoint = "/providers/Microsoft.BusinessAppPlatform/scopes/admin/apiPolicies?api-version=2016-11-01"
+    $Endpoint = Get-ScubaGearRestEndpoint -FunctionName 'Get-PowerPlatformDlpPoliciesRest'
+    $Retry = Get-ScubaRestRetryDefaults
 
-    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET"
+    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET" @Retry
 
     # The 2016-11-01 endpoint returns a nested schema (properties.definition) rather than
     # the flat schema (displayName, environmentType, environments at the top level) that
@@ -177,9 +179,10 @@ function Get-PowerPlatformTenantIsolationRest {
 
     # Correct endpoint sourced from Microsoft.PowerApps.Administration.PowerShell v2.0.216
     # provider: PowerPlatform.Governance/v1, not Microsoft.BusinessAppPlatform
-    $Endpoint = "/providers/PowerPlatform.Governance/v1/tenants/$TenantId/tenantIsolationPolicy?api-version=2020-06-01"
+    $Endpoint = Get-ScubaGearRestEndpoint -FunctionName 'Get-PowerPlatformTenantIsolationRest' -PathParameters @{ TenantId = $TenantId }
+    $Retry = Get-ScubaRestRetryDefaults
 
-    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET"
+    $Response = Invoke-ScubaRestMethod -BaseUrl $BaseUrl -AccessToken $AccessToken -Endpoint $Endpoint -Method "GET" @Retry
     return $Response
 }
 

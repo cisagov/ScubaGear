@@ -77,6 +77,15 @@
         "contentBackground": "#EEF2FF",
         "isExpanded": false
       },
+      "notes": {
+        "displayName": "Notes",
+        "containerIndex": 7,
+        "jsonProperty": ["notes"],
+        "headerBackground": "#DBEAFE",
+        "borderColor": "#3B82F6",
+        "contentBackground": "#EFF6FF",
+        "isExpanded": true
+      },
       "implementation": {
         "displayName": "Implementation Instructions",
         "containerIndex": 5,
@@ -117,7 +126,7 @@
         {
           "sampleName": "Example Entra ID configuration:",
           "policyIds": [
-            "MS.AAD.1.1v1", "MS.AAD.2.1v1", "MS.AAD.2.3v1",
+            "MS.AAD.1.1v1", "MS.AAD.2.1v2", "MS.AAD.2.3v2", "MS.AAD.2.4v1", "MS.AAD.2.5v1", "MS.AAD.2.6v1",
             "MS.AAD.3.1v1", "MS.AAD.3.2v2", "MS.AAD.3.6v1",
             "MS.AAD.3.7v1", "MS.AAD.3.8v1", "MS.AAD.3.9v1",
             "MS.AAD.7.4v1"

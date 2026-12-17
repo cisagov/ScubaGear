@@ -66,7 +66,7 @@ DLPLicenseWarningString(Status, String) := ReportDetailsString(Status, String) i
     input.defender_dlp_license == true
 }
 
-DLPLicenseWarningString(_, _) := concat(" ", [FAIL, DLPLICENSEWARNSTR]) if {
+DLPLicenseWarningString(_, _) := $"{FAIL} {DLPLICENSEWARNSTR}" if {
     input.defender_dlp_license == false
 }
 
@@ -246,6 +246,16 @@ AntiPhishRuleForPolicy(Rule, Policy) if {
 AntiPhishRuleForPolicy(Rule, Policy) if {
     Rule.State == "Enabled"
     Rule.AntiPhishPolicy == Policy.Identity
+}
+
+CustomRuleCoversAllSenders(Rule) if {
+    RuleFieldEmpty(Rule.From)
+    RuleFieldEmpty(Rule.FromMemberOf)
+    RuleFieldEmpty(Rule.ExceptIfFrom)
+    RuleFieldEmpty(Rule.ExceptIfFromMemberOf)
+    RuleFieldEmpty(Rule.ExceptIfSenderDomainIs)
+    RuleDomains := ConvertToSet(Rule.SenderDomainIs)
+    count(TenantDomainNames - RuleDomains) == 0
 }
 
 CustomRuleCoversAllRecipients(Rule) if {

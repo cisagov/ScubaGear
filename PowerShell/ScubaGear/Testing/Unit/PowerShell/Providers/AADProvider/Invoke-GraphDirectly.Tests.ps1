@@ -2,9 +2,6 @@ $ProviderPath = '../../../../../Modules/Utility'
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "$($ProviderPath)/Utility.psm1") -Function 'Invoke-GraphDirectly' -Force
 
 InModuleScope Utility {
-    $ProviderPath = '../../../../../Modules/Permissions'
-    Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "$($ProviderPath)/PermissionsHelper.psm1") -Function 'Get-ScubaGearPermissions' -Force
-
     $ID = [guid]::NewGuid().Guid
 
     $testCases = @(
@@ -62,10 +59,10 @@ InModuleScope Utility {
                 $Commandlet = ""
                 if(-not $ID){
                     # Mock Invoke-GraphDirectly to retrieve the Graph API URL to verify the configuration file hasn't been modified
-                    return (Get-ScubaGearPermissions -CmdletName $Cmdlet -OutAs api -Environment $M365Environment)
+                    return (Get-ScubaGearGraphEndpoint -CmdletName $Cmdlet -Environment $M365Environment)
                 }else{
                     # Mock Invoke-GraphDirectly to retrieve the Graph API URL and insert the ID to verify the configuration file hasn't been modified
-                    return (Get-ScubaGearPermissions -CmdletName $Cmdlet -OutAs api -Environment $M365Environment -ID $ID)
+                    return (Get-ScubaGearGraphEndpoint -CmdletName $Cmdlet -Environment $M365Environment -Id $ID)
                 }
             }
         }
@@ -88,6 +85,7 @@ InModuleScope Utility {
         # Tests to ensure that the correct API header is returned for each cmdlet that requires it. The API header is stored in the permissions configuration file (ScubaGearApiCatalog.json).
         $ApiHeaderCases = @(
             @{ Cmdlet = "Get-MgBetaUserCount"; Path = "users/`$count"; NeedsID = $false; IdValue = $null; apiHeader = @{ConsistencyLevel = "eventual"} }
+            @{ Cmdlet = "Get-MgBetaIdentityConditionalAccessPolicy"; Path = "identity/conditionalAccess/policies"; NeedsID = $false; IdValue = $null; apiHeader = @{Prefer = "include-unknown-enum-members"} }
         )
 
         $combinedApiHeaderCases = @()
@@ -102,13 +100,94 @@ InModuleScope Utility {
         It "should return the expected API header for <Cmdlet>" -TestCases $combinedApiHeaderCases {
             param($Cmdlet, $apiHeaderKey, $apiHeaderValue)
 
-            $expected = Get-ScubaGearPermissions -CmdletName $Cmdlet -OutAs apiheader
+            $expected = Get-ScubaGearApiHeader -CmdletName $Cmdlet
 
             $expectedKey = $expected.psobject.Properties.name
             $expectedValue = $expected.psobject.Properties.value
 
             $expectedKey | Should -Be $apiHeaderKey
             $expectedValue | Should -Be $apiHeaderValue
+        }
+    }
+
+    Describe -Tag 'Utility' -Name "ConvertFrom-GraphHashtable" {
+        It "normalizes Invoke-RestMethod objects to the Graph SDK property shape" {
+            $Response = [pscustomobject]@{
+                value = @(
+                    [pscustomobject]@{
+                        servicePlanName = 'AAD_PREMIUM_P2'
+                        servicePlans = @(
+                            [pscustomobject]@{ provisioningStatus = 'Success' }
+                        )
+                        defaultUserRolePermissions = [pscustomobject]@{
+                            allowedToCreateApps = $true
+                        }
+                    }
+                )
+            }
+
+            $Json = ConvertFrom-GraphHashtable -GraphData $Response | ConvertTo-Json -Depth 5
+
+            $Json.Contains('"Value"') | Should -BeTrue
+            $Json.Contains('"ServicePlanName"') | Should -BeTrue
+            $Json.Contains('"ProvisioningStatus"') | Should -BeTrue
+            $Json.Contains('"DefaultUserRolePermissions"') | Should -BeTrue
+            $Json.Contains('"AllowedToCreateApps"') | Should -BeTrue
+            $Json.Contains('"servicePlanName"') | Should -BeFalse
+        }
+
+        It "preserves wrapped primitive responses" {
+            $Response = [pscustomobject]42
+
+            $Result = ConvertFrom-GraphHashtable -GraphData $Response
+
+            $Result | Should -Be 42
+            $Result.GetType() | Should -Be ([int])
+        }
+
+        It "preserves null properties and array elements" {
+            $Response = [pscustomobject]@{
+                nullableProperty = $null
+                items = @($null, [pscustomobject]@{ id = '1' })
+            }
+
+            $Result = ConvertFrom-GraphHashtable -GraphData $Response
+
+            $Result.NullableProperty | Should -BeNullOrEmpty
+            $Result.Items[0] | Should -BeNullOrEmpty
+            $Result.Items[1].Id | Should -Be '1'
+        }
+    }
+
+    Describe -Tag 'Utility' -Name "Invoke-GraphDirectly queryParams path (regression)" {
+        BeforeAll {
+            Mock Invoke-ScubaGraphRequest -MockWith { @{ value = @() } }
+        }
+
+        # Guards against the $Uri parameter colliding (case-insensitively) with the internal
+        # $uriBuilder used when building the query string. The prior collision coerced the
+        # UriBuilder to a string and threw "The property 'Query' cannot be found on this object".
+        It "does not throw and appends the query string when -queryParams is supplied" {
+            { Invoke-GraphDirectly -commandlet "Get-MgBetaApplication" -M365Environment "commercial" -queryParams @{ '$top' = '5' } } | Should -Not -Throw
+            Should -Invoke Invoke-ScubaGraphRequest -Times 1 -Exactly -ParameterFilter {
+                $Uri -match 'applications' -and $Uri -match '(\$|%24)top=5'
+            }
+        }
+    }
+    Describe -Tag 'Utility' -Name "Invoke-GraphDirectly Conditional Access request headers" {
+        BeforeAll {
+            Mock Invoke-ScubaGraphRequest -MockWith { @{ value = @() } }
+        }
+
+        # Without this header Graph can map newer grant-control values (e.g. riskRemediation) to unknownFutureValue,
+        # which would make correctly configured policies fail the MS.AAD.2.1v2 and MS.AAD.2.5v1 checks.
+        It "requests newer grant-control enum values in <EnvName>" -ForEach ($environments | ForEach-Object { @{ EnvName = $_.Name } }) {
+            $null = Invoke-GraphDirectly -Commandlet 'Get-MgBetaIdentityConditionalAccessPolicy' -M365Environment $EnvName
+
+            Should -Invoke Invoke-ScubaGraphRequest -Times 1 -Exactly -ParameterFilter {
+                $Uri -match '/beta/identity/conditionalAccess/policies$' -and
+                $Headers['Prefer'] -eq 'include-unknown-enum-members'
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
-Import-Module -Name $PSScriptRoot/../Utility/Utility.psm1 -Function Invoke-GraphDirectly, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest
-Import-Module -Name $PSScriptRoot/../Utility/ScubaLogging.psm1 -Function Trace-ScubaFunction
+using module '..\ScubaConfig\ScubaConfig.psm1'
+
+Import-Module -Name $PSScriptRoot/../Utility/Utility.psm1 -Function Invoke-GraphDirectly, Resolve-ScubaOrganization, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest
+Import-Module -Name $PSScriptRoot/../Utility/ScubaLogging.psm1 -Function Trace-ScubaFunction, Write-ScubaLog
 
 function Export-AADProvider {
     <#
@@ -14,6 +16,9 @@ function Export-AADProvider {
     .PARAMETER M365Environment
         The M365 environment to run against (for example commercial, gcc, gcchigh, or dod).
         It selects the Graph endpoints used when retrieving the tenant configuration.
+    .PARAMETER ExemptGroupIds
+        The object IDs of the groups exempted from MS.AAD.2.1v2 in the configuration file. Their members are read so
+        MS.AAD.2.5v1 can tell whether the members are targeted by an MFA policy even when no risk policy references the group.
     .FUNCTIONALITY
         Internal
     #>
@@ -21,8 +26,12 @@ function Export-AADProvider {
     [CmdletBinding()]
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
-        $M365Environment
+        $M365Environment,
+
+        [string[]]
+        $ExemptGroupIds = @()
     )
 
     Import-Module $PSScriptRoot/ProviderHelpers/CommandTracker.psm1
@@ -33,8 +42,27 @@ function Export-AADProvider {
     $AllPolicies = $Tracker.TryCommand("Get-MgBetaIdentityConditionalAccessPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true})
 
     Import-Module $PSScriptRoot/ProviderHelpers/AADConditionalAccessHelper.psm1
+    # Convert all policies to the agent cap exclusion array format for further processing
+    # currently agent exclusion output as string with spaces per exclusion
+    # This conversion ensures that the policies are in a format compatible with the agent CAP exclusion processing
+    $AllPolicies = @($AllPolicies | ConvertTo-AgentCapExclusionArray)
     $CapHelper = Get-CapTracker
     $CapTableData = $CapHelper.ExportCapPolicies($AllPolicies) # Used in generating the CAP html in the report
+
+    # MS.AAD.2.3v2 and MS.AAD.2.4v1 compare the users and groups excluded from one sign-in risk policy with the ones targeted by the other.
+    # MS.AAD.2.5v1 compares the users and groups exempted from MS.AAD.2.1v2 with the ones targeted by the user risk MFA policy.
+    # Group members are exported for the groups in those policies so a user is matched when they are targeted through a group.
+    # Groups exempted from MS.AAD.2.1v2 in the config file are read too, because no risk policy has to reference them.
+    # Only the groups that were read are exported, a group that is missing could not be read.
+    Import-Module $PSScriptRoot/ProviderHelpers/AADGroupMembershipHelper.psm1
+    $GroupMembership = @{}
+    $GroupMembershipParams = @{"Policies"=$AllPolicies; "M365Environment"=$M365Environment; "AdditionalGroupIds"=@($ExemptGroupIds)}
+    foreach ($Group in @($Tracker.TryCommand("Get-RiskPolicyGroupMembers", $GroupMembershipParams))) {
+        if ($Group.Resolved) {
+            $GroupMembership[$Group.Id] = @($Group.MemberIds)
+        }
+    }
+    $GroupMembershipJson = ConvertTo-Json -InputObject $GroupMembership -Depth 3
 
     if ($CapTableData -eq "") {
         # Sanity check, did ExportCapPolicies return something?
@@ -77,6 +105,15 @@ function Export-AADProvider {
         $UserCount = -1
     }
 
+    # The user risk and sign-in risk policies only evaluate users assigned a Microsoft Entra ID P2 license. Count the
+    # enabled member users and how many hold P2 so the Rego can warn when the license does not cover everyone.
+    # A count of -1 means it could not be read and the Rego skips the warning.
+    $P2Coverage = @($Tracker.TryCommand("Get-P2LicenseCoverage", @{"SubscribedSku"=$SubscribedSku}))[0]
+    if ($null -eq $P2Coverage) {
+        $P2Coverage = [PSCustomObject]@{ EnabledMemberUsers = -1; P2LicensedEnabledMemberUsers = -1; P2SkuCount = -1 }
+    }
+    $P2CoverageJson = ConvertTo-Json -InputObject $P2Coverage -Depth 2
+
     # Provides data for policies such as user consent and guest user access.
     $AuthZPolicies = ConvertTo-Json @($Tracker.TryCommand("Get-MgBetaPolicyAuthorizationPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
 
@@ -113,22 +150,68 @@ function Export-AADProvider {
     ##### Retrieve application management policies - MS.AAD.5.5v1, MS.AAD.5.6v1, MS.AAD.5.7v1
     # GraphDirect specifies that this will retrieve information from the Graph API directly (Invoke-GraphDirectly). The cmdlet is used as a reference; it looks up API details within the Permissions JSON file.
     $DefaultAppManagementPolicy = ConvertTo-Json -Depth 5 @($Tracker.TryCommand("Get-MgBetaPolicyDefaultAppManagementPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
-    $AppPolicies = $Tracker.TryCommand("Get-MgBetaPolicyAppManagementPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true})
-
-    # Enrich each policy with its appliesTo list (apps/SPs the policy targets) for report output
-    Import-Module $PSScriptRoot/ProviderHelpers/AADAppManagementPolicyHelper.psm1
-    if ($null -eq $AppPolicies -or @($AppPolicies).Count -eq 0) {
-        $AppManagementPolicies = ConvertTo-Json @()
+    #build a simplified log object for the default app management policy
+    $defaultAppPolicyObj = $DefaultAppManagementPolicy | ConvertFrom-Json
+    $defaultPolicyLog = [pscustomobject]@{
+        Id = $defaultAppPolicyObj.Id
+        DisplayName = $defaultAppPolicyObj.DisplayName
+        IsEnabled = $defaultAppPolicyObj.IsEnabled
+        ApplicationRestrictions = @(
+            $defaultAppPolicyObj.ApplicationRestrictions |
+            Select-Object -Property @{
+                Name = "PasswordCredentials"
+                Expression = { $_.PasswordCredentials }
+            }, @{
+                Name = "KeyCredentials"
+                Expression = { $_.KeyCredentials }
+            }
+        )
     }
-    else {
-        # $AppManagementPolicies = ConvertTo-Json -Depth 10 @(Get-AppManagementPolicies -AppPolicies @($AppPolicies) -M365Environment $M365Environment)
-        $AppManagementPolicies = $Tracker.TryCommand("Get-AppManagementPolicies", @{"M365Environment"=$M365Environment; "AppPolicies"=@($AppPolicies)})
-        if ($AppManagementPolicies.count -gt 0) {
-            $AppManagementPolicies = ConvertTo-Json -Depth 10 @($AppManagementPolicies[0])
+    # Log the default app management policy for debugging purposes
+    Write-ScubaLog -Message "Default app management policy payload" -Level Debug -Source "Get-MgBetaPolicyDefaultAppManagementPolicy" -Data @{
+        DefaultAppManagementPolicy = $defaultPolicyLog
+    }
+
+    # Retrieve all app management policies from the tenant
+    $AppPolicies = $Tracker.TryCommand("Get-MgBetaPolicyAppManagementPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true})
+    # If the tenant has no custom app management policies, Graph returns an empty "value" array, but
+    # CommandTracker's unwrap check (`if ($Result.value)`) treats an empty array as falsy, so $AppPolicies
+    # ends up holding the raw response wrapper object instead of being empty. That wrapper has no Id, so
+    # filter it out here to correctly represent "no app management policies" as an empty array.
+    $AppPolicies = @($AppPolicies | Where-Object {$null -ne $_.id})
+    $FilteredAppPolicyCount = @($AppPolicies).Count
+    Write-ScubaLog -Message "App management policy count check." -Level Debug -Source "Get-MgBetaPolicyAppManagementPolicy" -Data @{
+        AppManagementPolicyCount = $FilteredAppPolicyCount
+    }
+
+    # Default to an empty JSON array so rego always receives valid JSON.
+    $AppManagementPolicies = ConvertTo-Json @()
+
+    # Enrich each policy with its appliesTo list (apps/SPs the policy targets) for report output.
+    if ($FilteredAppPolicyCount -gt 0) {
+        Import-Module $PSScriptRoot/ProviderHelpers/AADAppManagementPolicyHelper.psm1
+        $AppManagementPolicies = $Tracker.TryCommand("Get-AppManagementPoliciesApplyTo", @{"M365Environment" = $M365Environment;"AppPolicies" = @($AppPolicies)})
+
+        # Log the successful retrieval of app management apply-to policies if any were found
+        if (@($AppManagementPolicies).Count -gt 0) {
+            #only output the common details for logging purposes
+            $AppPoliciesLog = @()
+            foreach ($AppPolicy in $AppManagementPolicies) {
+                $AppPoliciesLog += [pscustomobject]@{
+                    Id = $AppPolicy.Id
+                    IsEnabled = $AppPolicy.IsEnabled
+                    PasswordCredentialsCount = $AppPolicy.Restrictions.PasswordCredentials.Count
+                    PasswordCredentialsApplyTo = Foreach ($App in $AppPolicy.Restrictions.PasswordCredentials.AppliesTo) { $App.DisplayName }
+                    KeyCredentialsCount = $AppPolicy.Restrictions.KeyCredentials.Count
+                    KeyCredentialsApplyTo = Foreach ($App in $AppPolicy.Restrictions.KeyCredentials) { $App.AppliesTo.DisplayName; $App.AppliesTo.MaxLifetime }
+                }
+            }
+            Write-ScubaLog -Message "Successfully retrieved $(@($AppManagementPolicies).Count) app management apply-to policy(ies)." -Level Debug -Source "Get-MgBetaPolicyAppManagementPolicyApplyTo" -Data @{
+                AppManagementPolicyApplyTo = $AppPoliciesLog
+            }
         }
-        else {
-            $AppManagementPolicies = ConvertTo-Json @()
-        }
+        # Convert the list of app management policies to JSON for rego processing (empty result serializes to [])
+        $AppManagementPolicies = ConvertTo-Json -Depth 10 @($AppManagementPolicies)
     }
     ##### End application management policies
 
@@ -272,6 +355,7 @@ function Export-AADProvider {
     # Note the spacing and the last comma in the json is important
     $json = @"
     "conditional_access_policies": $AllPolicies,
+    "group_members": $GroupMembershipJson,
     "cap_table_data": $CapTableData,
     "authorization_policies": $AuthZPolicies,
     "privileged_users": $PrivilegedUsers,
@@ -284,6 +368,7 @@ function Export-AADProvider {
     "license_information": $LicenseInfo,
     "license_state": $LicenseState,
     "total_user_count": $UserCount,
+    "p2_license_coverage": $P2CoverageJson,
     "risky_applications": $AggregateRiskyApps,
     "risky_third_party_service_principals": $RiskyThirdPartySPs,
     "severity_score_weights": $SeverityScoreWeights,
@@ -316,12 +401,12 @@ function Get-AADTenantDetail {
     #>
     param (
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
     try {
-        # Retrieve tenant details using GraphDirectly to reduce reliance on the cmdlet. The cmdlet is used as a reference, it looks up API details within the Permissions JSON file.
-        $OrgInfo = (Invoke-GraphDirectly -Commandlet "Get-MgBetaOrganization" -M365Environment $M365Environment).Value
+        $OrgInfo = Resolve-ScubaOrganization -M365Environment $M365Environment
         $InitialDomain = $OrgInfo.VerifiedDomains | Where-Object {$_.isInitial}
         if (-not $InitialDomain) {
             $InitialDomain = "AAD: Domain Unretrievable"
@@ -373,6 +458,7 @@ function Get-PrivilegedUser {
         $TenantHasPremiumLicense,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -486,6 +572,7 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
 
         [Parameter(Mandatory=$true)]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment,
 
         # This describes the type of Entra Id object that the parameter ObjectId is referencing.
@@ -510,7 +597,7 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
             $DirectoryObject = Invoke-GraphDirectly -Commandlet "Get-MgBetaDirectoryObject" -M365Environment $M365Environment -id $ObjectId
         } catch {
             # If the object was probably recently deleted from the directory we ignore it. Otherwise an unhandled 404 causes the tool to crash.
-            if ($_.Exception.Message -match "Request_ResourceNotFound") {
+            if ($_.Exception.Message -match "Request_ResourceNotFound|\b404\b|Not Found") {
                 Write-Warning "Processing privileged users. Resource $ObjectId may have been recently deleted from the directory because it was not found."
                 return  # Exit the function to ignore this resource and keep the flow going.
             }
@@ -597,7 +684,17 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
         if ($TenantHasPremiumLicense) {
             # Get the users that are assigned to the PIM group as Eligible members
             # This will retrieve information from the Graph API directly and not use the cmdlet. API information is contained within the Permissions JSON file.
-            $PIMGroupMembers = (Invoke-GraphDirectly -Commandlet "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" -M365Environment $M365Environment -Id $GroupId).Value
+            try {
+                $PIMGroupMembers = (Invoke-GraphDirectly -Commandlet "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" -M365Environment $M365Environment -Id $GroupId).Value
+            }
+            catch {
+                if ($_.Exception.Message -match "Request_ResourceNotFound|\b404\b|Not Found") {
+                    $PIMGroupMembers = @()
+                }
+                else {
+                    throw
+                }
+            }
 
             foreach ($GroupMember in $PIMGroupMembers) {
 
@@ -682,6 +779,7 @@ function GetConfigurationsForPimGroups{
         [array]$AllRoleAssignments,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]$M365Environment
     )
 
@@ -794,6 +892,8 @@ function GetConfigurationsForRoles{
         The array of privileged role objects to enrich. Assignments and configuration rules are added to each role in place.
     .PARAMETER AllRoleAssignments
         The set of role assignment objects used to determine which users and groups are assigned to each role.
+    .PARAMETER M365Environment
+        The M365 environment to run against. Accepted values come from ScubaConfig schema metadata.
     .FUNCTIONALITY
         Internal
     #>
@@ -804,7 +904,13 @@ function GetConfigurationsForRoles{
 
         [ValidateNotNullOrEmpty()]
         [array]
-        $AllRoleAssignments
+        $AllRoleAssignments,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]
+        $M365Environment
     )
 
     # Get all the configuration settings (aka rules) for all the roles in the tenant. API information is contained within the Permissions JSON file, however the filter is being defined here since ScubaGear uses this API in other areas that require a different filter.
@@ -860,6 +966,7 @@ function Get-PrivilegedRole {
         $TenantHasPremiumLicense,
 
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
         $M365Environment
     )
@@ -885,7 +992,7 @@ function Get-PrivilegedRole {
         # Each of the helper functions below add configuration settings (aka rules) to the role array.
         # Get the PIM configurations for the roles
         Trace-ScubaFunction -FunctionName "GetConfigurationsForRoles" -LogErrors $false -ScriptBlock {
-            GetConfigurationsForRoles -PrivilegedRoleArray $PrivilegedRoleArray -AllRoleAssignments $AllRoleAssignments
+            GetConfigurationsForRoles -PrivilegedRoleArray $PrivilegedRoleArray -AllRoleAssignments $AllRoleAssignments -M365Environment $M365Environment
         }
         # Get the PIM configurations for the groups
         $AllRoleAssignments += $AllEligibleRoleAssignments # Add eligible only for PIM groups
