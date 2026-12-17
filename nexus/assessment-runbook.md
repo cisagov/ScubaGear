@@ -33,7 +33,13 @@ Invoke-SCuBA -ProductNames *
 Invoke-SCuBA -ProductNames aad, exo
 ```
 
-ScubaGear writes an HTML report plus JSON/CSV results to a dated output folder. Copy the whole folder to the client evidence folder and record SHA-256 hashes.
+ScubaGear writes an HTML report plus JSON/CSV results to a dated output folder.
+
+```powershell
+Get-ScubaGearContext   # records the account and tenant the run used; save this output with the evidence
+```
+
+Copy the whole folder and the context output to the client evidence folder and record SHA-256 hashes.
 
 ## 4. Triage
 
