@@ -2584,7 +2584,7 @@
                            "Get-OrganizationConfig"
                        ],
         "Criticality":  "Shall",
-        "PolicyId":  "MS.EXO.14.1v3",
+        "PolicyId":  "MS.EXO.18.1v1",
         "ReportDetails":  "Requirement met",
         "RequirementMet":  true
     },

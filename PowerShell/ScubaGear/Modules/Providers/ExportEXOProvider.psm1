@@ -85,7 +85,7 @@ function Export-EXOProvider {
 
     <#
     MS.EXO.13.1v1
-    MS.EXO.14.1v3
+    MS.EXO.18.1v1
     #>
     $OrgConfigProperties = @(
         "Name",

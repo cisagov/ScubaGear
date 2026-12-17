@@ -664,7 +664,7 @@ To enable mailbox auditing by default for your organization via PowerShell:
 
     `Set-OrganizationConfig –AuditDisabled $false`
 
-## 14. Direct Send
+## 18. Direct Send
 
 Direct Send allows devices and applications to send email to internal
 Exchange Online recipients using unauthenticated Simple Mail Transfer Protocol (SMTP)
@@ -681,13 +681,13 @@ submissions are rejected to eliminate this unauthenticated path.
 
 ### Policies
 
-#### MS.EXO.14.1v3
+#### MS.EXO.18.1v1
 Direct Send submissions SHALL be rejected.
 
 [![BOD 25-01 Requirement](https://img.shields.io/badge/BOD_25--01_Requirement-C41230)](https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services)
 [![Automated Check](https://img.shields.io/badge/Automated_Check-5E9732)](#key-terminology)
 
-<!--Policy: MS.EXO.14.1v3; Criticality: SHALL -->
+<!--Policy: MS.EXO.18.1v1; Criticality: SHALL -->
 - _Rationale:_ Direct Send allows unauthenticated email to be delivered to internal recipients. Adversaries can abuse it to send spoofed or phishing messages that appear to originate from within the organization. Rejecting Direct Send submissions removes this unauthenticated delivery path and requires devices and applications to use authenticated submission methods or connectors.
 - _Last modified:_ December 2026
 - _Note:_ This policy is not applicable to Government Community Cloud (GCC) High and Department of Defense (DoD) tenants, where the `RejectDirectSend` setting is not yet available.
@@ -715,7 +715,7 @@ Direct Send submissions SHALL be rejected.
 
 ### Implementation
 
-#### MS.EXO.14.1v3 Instructions
+#### MS.EXO.18.1v1 Instructions
 
 Before enabling this setting, identify devices and applications (for example,
 printers, scanners, and line-of-business applications) that rely on Direct Send

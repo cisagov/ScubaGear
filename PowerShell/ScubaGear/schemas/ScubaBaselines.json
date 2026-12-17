@@ -3064,7 +3064,7 @@
         ]
       },
       {
-        "id": "MS.EXO.14.1v3",
+        "id": "MS.EXO.18.1v1",
         "name": "Direct Send submissions SHALL be rejected.",
         "policySection": "Direct Send",
         "sectionDescription": "Direct Send allows devices and applications to send email to internal\nExchange Online recipients using unauthenticated Simple Mail Transfer Protocol (SMTP)\nover port 25 directly to the organization's Exchange Online MX endpoint.\nBecause Direct Send does not use SMTP AUTH, disabling SMTP AUTH for the\norganization via MS.EXO.5.1v1 does not disable Direct Send. Direct Send\nmessages are still subject to anti-spam filtering. However, Direct Send poses\nsignificant security risks, including unauthenticated email delivery,\nphishing and spoofing risks, and a lack of visibility and control. Although\nsome of these risks can be mitigated with properly configured Sender Policy\nFramework (SPF), Domain-based Message Authentication, Reporting, and\nConformance (DMARC), and DomainKeys Identified Mail (DKIM), Direct Send\nsubmissions are rejected to eliminate this unauthenticated path.",

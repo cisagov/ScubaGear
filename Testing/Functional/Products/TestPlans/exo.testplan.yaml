@@ -387,10 +387,10 @@ TestPlan:
         Postconditions: []
         ExpectedResult: true
 
-  - PolicyId: MS.EXO.14.1v3
+  - PolicyId: MS.EXO.18.1v1
     TestDriver: ScubaCached
     Tests:
-      - TestDescription: MS.EXO.14.1v3 Non-Compliant case - Direct Send is not rejected
+      - TestDescription: MS.EXO.18.1v1 Non-Compliant case - Direct Send is not rejected
         Preconditions:
           - Command: UpdateProviderExport
             Splat:
@@ -400,7 +400,7 @@ TestPlan:
                     RejectDirectSend: false
         Postconditions: []
         ExpectedResult: false
-      - TestDescription: MS.EXO.14.1v3 Compliant case - Direct Send is rejected
+      - TestDescription: MS.EXO.18.1v1 Compliant case - Direct Send is rejected
         Preconditions:
           - Command: UpdateProviderExport
             Splat:

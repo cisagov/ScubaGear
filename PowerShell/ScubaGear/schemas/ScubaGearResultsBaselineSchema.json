@@ -1170,7 +1170,7 @@
         "notes": "SMTP AUTH is a legacy protocol that should be disabled to improve security"
       },
       {
-        "id": "MS.EXO.14.1v3",
+        "id": "MS.EXO.18.1v1",
         "name": "Direct Send submissions SHALL be rejected.",
         "exclusionField": "none",
         "apiPermissionRef": "Get-OrganizationConfig",

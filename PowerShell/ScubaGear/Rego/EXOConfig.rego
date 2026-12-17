@@ -551,11 +551,11 @@ tests contains {
 #--
 
 #############
-# MS.EXO.14 #
+# MS.EXO.18 #
 #############
 
 #
-# MS.EXO.14.1v3
+# MS.EXO.18.1v1
 #--
 
 # Loop for organization config. If RejectDirectSend is not true
@@ -567,7 +567,7 @@ DirectSendAllowed contains OrgConfig.Name if {
 }
 
 tests contains {
-    "PolicyId": "MS.EXO.14.1v3",
+    "PolicyId": "MS.EXO.18.1v1",
     "Criticality": "Shall",
     "Commandlet": ["Get-OrganizationConfig"],
     "ActualValue": input.org_config,

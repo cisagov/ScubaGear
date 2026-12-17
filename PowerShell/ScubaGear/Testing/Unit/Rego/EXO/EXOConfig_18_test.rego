@@ -7,12 +7,12 @@ import data.utils.key.PASS
 
 
 #
-# Policy MS.EXO.14.1v3
+# Policy MS.EXO.18.1v1
 #--
 test_RejectDirectSend_Correct if {
     Output := exo.tests with input.org_config as [OrgConfig]
 
-    TestResult("MS.EXO.14.1v3", Output, PASS, true) == true
+    TestResult("MS.EXO.18.1v1", Output, PASS, true) == true
 }
 
 test_RejectDirectSend_Incorrect if {
@@ -20,7 +20,7 @@ test_RejectDirectSend_Incorrect if {
 
     Output := exo.tests with input.org_config as [OrgConfig1]
 
-    TestResult("MS.EXO.14.1v3", Output, FAIL, false) == true
+    TestResult("MS.EXO.18.1v1", Output, FAIL, false) == true
 }
 
 test_RejectDirectSend_Missing if {
@@ -28,6 +28,6 @@ test_RejectDirectSend_Missing if {
 
     Output := exo.tests with input.org_config as [OrgConfig1]
 
-    TestResult("MS.EXO.14.1v3", Output, FAIL, false) == true
+    TestResult("MS.EXO.18.1v1", Output, FAIL, false) == true
 }
 #--
