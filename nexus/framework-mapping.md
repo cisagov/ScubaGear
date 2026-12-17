@@ -18,7 +18,7 @@ How to map ScubaGear (M365 SCuBA baseline) results to the frameworks Nexus clien
 - Cyber-insurance questionnaires focus heavily on MFA, email security, and privileged access. The Entra ID and Exchange findings usually answer most of them.
 - HIPAA is risk-based. Present findings as inputs to the client's risk analysis, not as pass/fail compliance.
 
-## Framework versions and status (verified 2026-10-31)
+## Framework versions and status (verified 2026-12-17)
 
 Check these before every engagement; regulatory timelines move.
 
@@ -26,7 +26,7 @@ Check these before every engagement; regulatory timelines move.
 |---|---|---|
 | NIST CSF | **2.0** (Feb 2024) | Adds the *Govern* function; CSF 1.1 category IDs no longer apply. |
 | NIST SP 800-171 | **Rev 2** for CMMC; Rev 3 (May 2024) for awareness | CMMC Level 2 practices are defined by **Rev 2**. Use Rev 2 requirement numbers in CMMC reports even though Rev 3 is current. |
-| CMMC | **2.0** (32 CFR 170; 48 CFR DFARS rule effective **Nov 10, 2025**) | **Phase 2 starts Nov 10, 2026**: Level 2 third-party (C3PAO) certification becomes a condition of award where required. Phase 3 (Nov 10, 2027) extends it to option periods. |
+| CMMC | **2.0** (32 CFR 170; 48 CFR DFARS rule effective **Nov 10, 2025**) | **Phase 2 (Nov 10, 2026 C3PAO requirement) is suspended** as of July 13, 2026, with no announced end date. Level 2 self-assessments under Phase 1 still apply. Confirm current status before any engagement; the phase schedule after Phase 2 is also in question. |
 | HIPAA Security Rule | 45 CFR 164 Subpart C (current rule) | The Jan 2025 proposed overhaul (mandatory MFA, encryption, asset inventory) is **not final**; HHS moved its target to **July 2027**. Recommend the proposed controls as best practice, but assess against the current rule. |
 | SOC 2 | AICPA Trust Services Criteria (2017) with **revised points of focus (2022)** | Readiness only; the client's auditor decides. |
 
@@ -43,6 +43,8 @@ flowchart LR
 
 Sources are kept to roughly the last four years; re-verify the status column above at each engagement.
 
+- Department of War CIO (2026). *CMMC Reform Memorandum* (suspension of Phase 2, July 13, 2026). <https://dowcio.war.gov/Portals/0/Documents/Library/CMMC-ReformMemo.pdf>
+- Hunton Andrews Kurth (2026). *CMMC Phase 2 remains paused; what's next*. Reports the pause still in effect with no announced end date. <https://www.hunton.com/government-contracts-intelligence-briefing/cmmc-phase-2-remains-paused-whats-next>
 - **CISA BOD 25-01** (Dec 2024) requires federal civilian agencies to deploy SCuBA secure configuration baselines for Microsoft 365 and Google Workspace and to report with ScubaGear / ScubaGoggles. Not binding on private clients, but it makes the baseline a defensible federal benchmark. <https://www.cisa.gov/news-events/directives/bod-25-01-implementing-secure-practices-cloud-services>
 - NIST (2024). *The NIST Cybersecurity Framework (CSF) 2.0* (CSWP 29). <https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final>
 - Ross, R., & Pillitteri, V. (2024). *Protecting controlled unclassified information in nonfederal systems and organizations* (NIST SP 800-171 Rev. 3). <https://csrc.nist.gov/pubs/sp/800/171/r3/final>

@@ -34,5 +34,5 @@ Results are a point-in-time view and do not constitute an audit opinion, certifi
 
 ---
 
-**Nexus Security Advisors** · Fractional CISO and AI governance for SMBs · SDVOSB
+**Nexus Security Advisors** · Fractional CISO and AI governance for SMBs
 [nexussecurityadvisors.com](https://nexussecurityadvisors.com) · [info@nexussecurityadvisors.com](mailto:info@nexussecurityadvisors.com)

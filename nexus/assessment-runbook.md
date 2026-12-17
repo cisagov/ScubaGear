@@ -19,7 +19,7 @@ Procedure for running ScubaGear in a Nexus client engagement. Always check the [
 
 ```powershell
 Install-Module -Name ScubaGear
-Initialize-SCuBA          # installs dependencies
+Install-ScubaDependencies   # installs dependencies (replaces Initialize-SCuBA, kept as an alias upstream)
 Get-Module ScubaGear -ListAvailable   # record the version
 ```
 
