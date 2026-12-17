@@ -37,7 +37,7 @@
     "OutCsvFileName": "ScubaResults",
     "OutActionPlanFileName": "ActionPlan",
     "NumberOfUUIDCharactersToTruncate": 18,
-    "OPAVersion": "1.23.2",
+    "OPAVersion": "1.23.3",
     "PreferredDnsResolvers": [],
     "SkipDoH": false,
     "PowerBISecurityGroupName": "ScubaGear PowerBI Service Principals"
