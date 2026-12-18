@@ -1272,7 +1272,6 @@ tests contains {
     "RequirementMet": true
 } if {
     PolicyId := "MS.AAD.3.3v2"
-    # regal ignore:line-length
     Reason := "This policy is only applicable if MS Authenticator is enabled. See %v for more info"
     AAD_3_3_Not_Applicable == true
 }
