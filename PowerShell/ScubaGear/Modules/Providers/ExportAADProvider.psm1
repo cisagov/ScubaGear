@@ -836,7 +836,7 @@ function GetNestedPimGroupEvidence {
         $PimGroupIds = @()
     )
 
-    $Group = Invoke-GraphDirectly -Uri "/v1.0/groups/$GroupId`?`$select=id,displayName,isAssignableToRole" -ErrorAction Stop
+    $Group = Invoke-GraphDirectly -Uri "/v1.0/groups/$GroupId`?`$select=id,displayName,isAssignableToRole,groupTypes" -ErrorAction Stop
     $Members = Invoke-GraphDirectly -Uri "/v1.0/groups/$GroupId/members?`$select=id" -ErrorAction Stop
     if ($null -eq $Members.Value) {
         throw "Missing member data for nested group $GroupId."
@@ -847,6 +847,7 @@ function GetNestedPimGroupEvidence {
         Id = $GroupId
         DisplayName = $Group.displayName
         IsAssignableToRole = $Group.isAssignableToRole
+        IsDynamic = @($Group.groupTypes) -contains "DynamicMembership"
         Members = @($Members.Value | ForEach-Object { [pscustomobject]@{ Id = $_.id; '@odata.type' = $_.'@odata.type' } })
         EligibleAssignments = $Eligible
     }

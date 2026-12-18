@@ -2373,12 +2373,18 @@ PimGroupEligibleMembers(Group) := [Assignment |
     Assignment.AccessId == "member"
 ]
 
-# A group nested as an eligible member is trusted only when it is role-assignable, has only user
-# members, and has no eligible groups of its own. Deeper nesting is not evaluated and fails closed.
+# A group nested as an eligible member is trusted only when it is role-assignable or a dynamic
+# membership group, has only user members, and has no eligible groups of its own. Dynamic groups can
+# never be role-assignable, but PIM allows them as eligible members. Deeper nesting is not evaluated
+# and fails closed.
+PimNestedGroupTrustedKind(Nested) if Nested.IsAssignableToRole == true
+
+PimNestedGroupTrustedKind(Nested) if Nested.IsDynamic == true
+
 PimGroupNestedVetted(Group, NestedId) if {
     some Nested in object.get(Group, "NestedGroups", [])
     Nested.Id == NestedId
-    Nested.IsAssignableToRole == true
+    PimNestedGroupTrustedKind(Nested)
     every Member in Nested.Members {
         Member["@odata.type"] == "#microsoft.graph.user"
     }
@@ -2482,8 +2488,8 @@ PimNestedGroupReasons(Group, NestedId) := Missing | NotAssignable | NonUsers | O
     NotAssignable := {Reason |
         some Nested in object.get(Group, "NestedGroups", [])
         Nested.Id == NestedId
-        not Nested.IsAssignableToRole == true
-        Reason := sprintf("nested group %v is not role-assignable", [PimName(Nested)])
+        not PimNestedGroupTrustedKind(Nested)
+        Reason := $"nested group {PimName(Nested)} is neither role-assignable nor a dynamic membership group"
     }
     NonUsers := {Reason |
         some Nested in object.get(Group, "NestedGroups", [])

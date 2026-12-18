@@ -132,8 +132,33 @@ InModuleScope ExportAADProvider {
                 $Nested.Count | Should -Be 1
                 $Nested[0].Id | Should -Be 'nested-1'
                 $Nested[0].IsAssignableToRole | Should -BeTrue
+                $Nested[0].IsDynamic | Should -BeFalse
                 $Nested[0].Members[0].Id | Should -Be 'user-2'
                 $Nested[0].EligibleAssignments.Count | Should -Be 0
+            }
+
+            It 'flags a nested dynamic membership group' {
+                Mock Invoke-GraphDirectly -ParameterFilter { $Uri -like '*/groups/group-1/members' } { @{ Value = @() } }
+                Mock Invoke-GraphDirectly -ParameterFilter { $Uri -like '*/eligibilityScheduleInstances?*' } {
+                    @{ Value = @(@{ principalId = 'nested-1'; accessId = 'member'; memberType = 'direct' }) }
+                }
+                Mock Invoke-GraphDirectly -ParameterFilter { $Uri -like '*/directoryObjects/getByIds' } {
+                    @{ value = @(@{ id = 'nested-1'; '@odata.type' = '#microsoft.graph.group' }) }
+                }
+                Mock Invoke-GraphDirectly -ParameterFilter { $Uri -like '*/groups/nested-1?*' } {
+                    @{ id = 'nested-1'; displayName = 'DynamicGroup'; isAssignableToRole = $null; groupTypes = @('DynamicMembership') }
+                }
+                Mock Invoke-GraphDirectly -ParameterFilter { $Uri -like '*/groups/nested-1/members*' } {
+                    @{ Value = @(@{ id = 'user-2'; '@odata.type' = '#microsoft.graph.user' }) }
+                }
+                GetConfigurationsForPimGroups -PrivilegedRoleArray $script:Roles -AllRoleAssignments $script:Assignments -M365Environment commercial
+
+                $Nested = $script:Roles[0].PimGroups[0].NestedGroups
+                $Nested[0].IsDynamic | Should -BeTrue
+                $Nested[0].IsAssignableToRole | Should -Not -BeTrue
+                Should -Invoke Invoke-GraphDirectly -Times 0 -Exactly -ParameterFilter {
+                    $Uri -like '*eligibilityScheduleInstances?*' -and $Uri -like '*nested-1*'
+                }
             }
 
             It 'leaves a nested group unvetted when its evidence cannot be read' {
