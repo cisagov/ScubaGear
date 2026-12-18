@@ -307,47 +307,55 @@ PimFailsWithNote(Result) if {
 }
 
 test_PimGroupPermanentRole_ReportsNestedGroupReason if {
-    Group := json.patch(PimControlledGroupViaNested, [{"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": false}])
+    Group := json.patch(PimControlledGroupViaNested, [
+        {"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"}
+    ])
     Output := aad.tests with input.privileged_roles as PimNestedRoles(Group)
                         with input.service_plans as ServicePlans
-    PimResult(Output).ReportDetails == PimNoteDetails("nested group nested-group is neither role-assignable nor a dynamic membership group")
+    PimResult(Output).ReportDetails == PimNoteDetails("nested group nested-group contains members that are not users")
 }
 
-# Dynamic membership groups can never be role-assignable, but PIM allows them as eligible members.
+# The type of a nested group does not matter: role-assignable, dynamic and ordinary groups are all accepted.
 PimDynamicNested := json.patch(PimControlledGroupViaNested, [
     {"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": null},
     {"op": "add", "path": "/NestedGroups/0/IsDynamic", "value": true}
 ])
 
-test_PimGroupPermanentRole_DynamicNestedGroupWithUsers if {
-    Output := aad.tests with input.privileged_roles as PimNestedRoles(PimDynamicNested)
-                        with input.service_plans as ServicePlans
-    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+PimOrdinaryNested := json.patch(PimControlledGroupViaNested, [
+    {"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": false},
+    {"op": "add", "path": "/NestedGroups/0/IsDynamic", "value": false}
+])
+
+test_PimGroupPermanentRole_NestedGroupOfAnyTypeWithUsers if {
+    every Group in [PimControlledGroupViaNested, PimDynamicNested, PimOrdinaryNested] {
+        Output := aad.tests with input.privileged_roles as PimNestedRoles(Group)
+                            with input.service_plans as ServicePlans
+        TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+    }
 }
 
-test_PimGroupPermanentRole_DynamicNestedGroupRejectsUnsafeEvidence if {
-    every Case in [
-        [[{"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"}],
-            "nested group nested-group contains members that are not users"],
-        [[{"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {"PrincipalId": "deeper", "PrincipalType": "group"}}],
-            "nested group nested-group has its own eligible groups or unresolved members"],
-        [[{"op": "replace", "path": "/NestedGroups/0/IsDynamic", "value": false}],
-            "nested group nested-group is neither role-assignable nor a dynamic membership group"],
-        [[{"op": "remove", "path": "/NestedGroups/0/IsDynamic"}],
-            "nested group nested-group is neither role-assignable nor a dynamic membership group"],
-        [[{"op": "add", "path": "/ActiveAssignments/-", "value": {
-            "GroupId": "pim-group", "PrincipalId": "nested-group", "AccessId": "member", "MemberType": "direct",
-            "AssignmentType": "assigned", "StartDateTime": "2026-12-17T14:00:00Z", "EndDateTime": null
-        }}], "nested-group is permanently active in the group"],
-        [[{"op": "add", "path": "/ActiveAssignments/-", "value": {
-            "GroupId": "pim-group", "PrincipalId": "nested-group", "AccessId": "member", "MemberType": "direct",
-            "AssignmentType": "assigned", "StartDateTime": "2026-12-17T14:00:00Z", "EndDateTime": "2027-01-01T00:00:00Z"
-        }}], "nested-group has a standing active assignment that is not a PIM activation"]
-    ] {
-        Output := aad.tests with input.privileged_roles as PimNestedRoles(json.patch(PimDynamicNested, Case[0]))
-                            with input.service_plans as ServicePlans
-        PimResult(Output).RequirementMet == false
-        contains(PimResult(Output).ReportDetails, Case[1])
+# A nested group of any type must still be eligible, never an active or permanent member, with only users.
+test_PimGroupPermanentRole_NestedGroupOfAnyTypeRejectsUnsafeEvidence if {
+    every Base in [PimDynamicNested, PimOrdinaryNested] {
+        every Case in [
+            [[{"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"}],
+                "nested group nested-group contains members that are not users"],
+            [[{"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {"PrincipalId": "deeper", "PrincipalType": "group"}}],
+                "nested group nested-group has its own eligible groups or unresolved members"],
+            [[{"op": "add", "path": "/ActiveAssignments/-", "value": {
+                "GroupId": "pim-group", "PrincipalId": "nested-group", "AccessId": "member", "MemberType": "direct",
+                "AssignmentType": "assigned", "StartDateTime": "2026-12-17T14:00:00Z", "EndDateTime": null
+            }}], "nested-group is permanently active in the group"],
+            [[{"op": "add", "path": "/ActiveAssignments/-", "value": {
+                "GroupId": "pim-group", "PrincipalId": "nested-group", "AccessId": "member", "MemberType": "direct",
+                "AssignmentType": "assigned", "StartDateTime": "2026-12-17T14:00:00Z", "EndDateTime": "2027-01-01T00:00:00Z"
+            }}], "nested-group has a standing active assignment that is not a PIM activation"]
+        ] {
+            Output := aad.tests with input.privileged_roles as PimNestedRoles(json.patch(Base, Case[0]))
+                                with input.service_plans as ServicePlans
+            PimResult(Output).RequirementMet == false
+            contains(PimResult(Output).ReportDetails, Case[1])
+        }
     }
 }
 
@@ -441,7 +449,6 @@ test_PimGroupPermanentRole_NestedActivationInheritedMemberType if {
 
 test_PimGroupPermanentRole_NestedGroupRejectsUnsafeOrMissingEvidence if {
     every Patch in [
-        {"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": false},
         {"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"},
         {"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {
             "PrincipalId": "deeper-group", "PrincipalType": "group"
