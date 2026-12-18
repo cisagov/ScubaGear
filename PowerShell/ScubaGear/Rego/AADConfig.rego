@@ -2500,7 +2500,7 @@ PimNestedGroupEvidence(Group, NestedId) if {
     Nested.Id == NestedId
 }
 
-# Why a PIM group's permanent role assignment is not exempted.
+# Why a PIM group's permanent role assignment does not meet the PIM for Groups requirements.
 PimGroupDenialReasons(Group) := Reasons if {
     NotAssignable := {Reason |
         not Group.IsAssignableToRole == true
@@ -2592,7 +2592,7 @@ PimEligibleMemberReasons(_, Assignment) := {Reason} if {
     Reason := sprintf("eligible member %v has an unsupported membership type", [Assignment.PrincipalId])
 }
 
-# One note per PIM group assignment that could not be exempted, shown in the report.
+# One note per PIM group assignment that does not meet the PIM for Groups requirements, shown in the report.
 PimGroupDenialNotes := sort([Note |
     some Role in input.privileged_roles
     some Group in object.get(Role, "PimGroups", [])
@@ -2614,7 +2614,7 @@ PermanentActiveDetails(Roles, Description) := Details if {
     count(PimGroupDenialNotes) > 0
     Details := concat("", [
         ReportDetailsArrayLicenseWarning(Roles, Description),
-        "<br/><br/><b>PIM for Groups exemption not applied</b> ",
+        "<br/><br/><b>PIM for Groups requirements not met</b> ",
         $"(review in the Entra admin center under {PimReviewPath}):<br/>",
         concat("<br/>", PimGroupDenialNotes)
     ])

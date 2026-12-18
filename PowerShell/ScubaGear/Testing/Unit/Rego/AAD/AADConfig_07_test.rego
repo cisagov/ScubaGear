@@ -263,7 +263,7 @@ test_PimGroupPermanentRole_RejectsUnsafeOrMissingEvidence if {
     }
 }
 
-# Evidence that is present but unsafe always explains why the group was not exempted.
+# Evidence that is present but unsafe always explains why the group does not meet the requirements.
 test_PimGroupPermanentRole_ExplainsUnsafeEvidence if {
     every Patch in [
         {"op": "replace", "path": "/ActiveAssignments/0/AssignmentType", "value": "assigned"},
@@ -295,7 +295,7 @@ PimReviewPath := "Identity governance > Privileged Identity Management > Groups"
 
 PimNoteDetails(Reason) := concat("", [
     "1 role(s) that contain users with permanent active assignment:<br/>Global Administrator",
-    "<br/><br/><b>PIM for Groups exemption not applied</b> ",
+    "<br/><br/><b>PIM for Groups requirements not met</b> ",
     $"(review in the Entra admin center under {PimReviewPath}):<br/>",
     "pim-group (Global Administrator): ",
     Reason
@@ -303,7 +303,7 @@ PimNoteDetails(Reason) := concat("", [
 
 PimFailsWithNote(Result) if {
     Result.RequirementMet == false
-    contains(Result.ReportDetails, "PIM for Groups exemption not applied")
+    contains(Result.ReportDetails, "PIM for Groups requirements not met")
 }
 
 test_PimGroupPermanentRole_ReportsNestedGroupReason if {
@@ -385,7 +385,7 @@ test_PimGroupPermanentRole_ReportsDenialReasons if {
         Output := aad.tests with input.privileged_roles as PimNestedRoles(json.patch(PimControlledGroup, Case[0]))
                             with input.service_plans as ServicePlans
         Details := PimResult(Output).ReportDetails
-        contains(Details, "PIM for Groups exemption not applied")
+        contains(Details, "PIM for Groups requirements not met")
         contains(Details, "pim-group (Global Administrator): ")
         contains(Details, Case[1])
     }
@@ -406,7 +406,7 @@ test_PimGroupPermanentRole_ReportsNestedGroupDenialReasons if {
     }
 }
 
-test_PimGroupPermanentRole_NoReasonWhenExempted if {
+test_PimGroupPermanentRole_NoReasonWhenRequirementsMet if {
     Output := aad.tests with input.privileged_roles as PimNestedRoles(PimControlledGroup)
                         with input.service_plans as ServicePlans
     PimResult(Output).ReportDetails == "0 role(s) that contain users with permanent active assignment"
@@ -480,7 +480,7 @@ test_PimGroupPermanentRole_IgnoresOwners if {
     TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
 }
 
-test_PimGroupPermanentRole_DoesNotExemptOtherPrincipalsOr75 if {
+test_PimGroupPermanentRole_StillFailsOtherPrincipalsAnd75 if {
     Roles := json.patch(PimGroupRoles, [
         {"op": "add", "path": "/0/Assignments/-", "value": {
             "PrincipalId": "standing-user", "StartDateTime": null, "EndDateTime": null
