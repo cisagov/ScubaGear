@@ -1266,6 +1266,8 @@ Exception cases:
 - Service accounts that require perpetual active assignment
 - If using PIM for Groups, a group that is enrolled in PIM is allowed to have a perpetual active assignment to a role because activation is handled by PIM for Groups.
 
+ScubaGear automatically recognizes this group exception when the group is role-assignable, has eligible member assignments, and requires expiration of active member assignments. Eligible assignments may be permanent or time-bound. Current members must be users with eligible assignments and corresponding time-limited PIM activations; standing active membership does not qualify. A group that is an eligible member of the PIM group is accepted only if it is itself role-assignable, contains only users, and has no eligible groups of its own; its users can then activate membership. Deeper nesting is not evaluated and does not qualify. Group owners are not evaluated as members. Missing membership or nested-group evidence does not qualify for automatic exemption. When a PIM group with a permanent role assignment is not exempted, the MS.AAD.7.4v1 report details list the reasons (for example a nested group that is not role-assignable, or a user who is permanently active or active without an eligible assignment) so they can be reviewed under Privileged Identity Management > Groups. Existing configured role exclusions remain supported.
+
 #### MS.AAD.7.5v1 Instructions
 
 Perform the steps below for each highly privileged role. We reference the Global Administrator role as an example.

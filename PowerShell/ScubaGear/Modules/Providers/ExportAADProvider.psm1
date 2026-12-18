@@ -1,6 +1,6 @@
 using module '..\ScubaConfig\ScubaConfig.psm1'
 
-Import-Module -Name $PSScriptRoot/../Utility/Utility.psm1 -Function Invoke-GraphDirectly, Resolve-ScubaOrganization, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest
+Import-Module -Name $PSScriptRoot/../Utility/Utility.psm1 -Function Invoke-GraphDirectly, Resolve-ScubaOrganization, ConvertFrom-GraphHashtable, Invoke-GraphBatchRequest, Get-ScubaGearGraphEndpoint
 Import-Module -Name $PSScriptRoot/../Utility/ScubaLogging.psm1 -Function Trace-ScubaFunction, Write-ScubaLog
 
 function Export-AADProvider {
@@ -748,6 +748,101 @@ function AddRuleSource{
     }
 }
 
+function GetDirectoryObjectTypes {
+    <#
+    .SYNOPSIS
+        Resolves directory object IDs to their object type.
+    .PARAMETER ObjectIds
+        The object IDs to resolve.
+    .OUTPUTS
+        A hashtable of object ID to type (user, group, servicePrincipal). IDs that cannot be resolved are omitted.
+    .FUNCTIONALITY
+        Internal
+    #>
+    param (
+        [string[]]
+        $ObjectIds
+    )
+
+    $Types = @{}
+    $Ids = @($ObjectIds | Where-Object { $_ } | Select-Object -Unique)
+    if ($Ids.Count -eq 0) {
+        return $Types
+    }
+    $Body = @{ ids = $Ids; types = @("user", "group", "servicePrincipal") }
+    $Response = Invoke-GraphDirectly -Uri "/v1.0/directoryObjects/getByIds" -Method POST -Body $Body -ErrorAction Stop
+    foreach ($Object in @($Response.value)) {
+        $Types[$Object.id] = ($Object.'@odata.type' -replace '^#microsoft\.graph\.', '')
+    }
+    return $Types
+}
+
+function GetPimGroupEligibleAssignments {
+    <#
+    .SYNOPSIS
+        Gets the eligible assignment instances of a PIM group and tags each with its principal type.
+    .PARAMETER GroupId
+        The object ID of the group.
+    .FUNCTIONALITY
+        Internal
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]
+        $GroupId
+    )
+
+    # Encode the filter so the request helper recognizes the URI as an absolute path.
+    $Filter = [uri]::EscapeDataString("groupId eq '$GroupId'")
+    $Response = Invoke-GraphDirectly -Uri "/beta/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances?`$filter=$Filter" -ErrorAction Stop
+    if ($null -eq $Response.Value) {
+        throw "Missing eligibility data for PIM group $GroupId."
+    }
+    $Assignments = @(ConvertFrom-GraphHashtable -GraphData $Response.Value)
+    $Types = GetDirectoryObjectTypes -ObjectIds @($Assignments.PrincipalId)
+    foreach ($Assignment in $Assignments) {
+        $Type = if ($Types.ContainsKey($Assignment.PrincipalId)) { $Types[$Assignment.PrincipalId] } else { "unknown" }
+        $Assignment | Add-Member -Name "PrincipalType" -Value $Type -MemberType NoteProperty -Force
+    }
+    return $Assignments
+}
+
+function GetNestedPimGroupEvidence {
+    <#
+    .SYNOPSIS
+        Collects the evidence needed to vet a group that is an eligible member of a PIM group.
+    .PARAMETER GroupId
+        The object ID of the nested group.
+    .PARAMETER PimGroupIds
+        The object IDs of all groups enrolled in PIM for Groups. A group outside PIM cannot have eligible members.
+    .FUNCTIONALITY
+        Internal
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]
+        $GroupId,
+
+        [string[]]
+        $PimGroupIds = @()
+    )
+
+    $Group = Invoke-GraphDirectly -Uri "/v1.0/groups/$GroupId`?`$select=id,displayName,isAssignableToRole" -ErrorAction Stop
+    $Members = Invoke-GraphDirectly -Uri "/v1.0/groups/$GroupId/members?`$select=id" -ErrorAction Stop
+    if ($null -eq $Members.Value) {
+        throw "Missing member data for nested group $GroupId."
+    }
+    $Eligible = if ($GroupId -in $PimGroupIds) { @(GetPimGroupEligibleAssignments -GroupId $GroupId) } else { @() }
+
+    [pscustomobject]@{
+        Id = $GroupId
+        DisplayName = $Group.displayName
+        IsAssignableToRole = $Group.isAssignableToRole
+        Members = @($Members.Value | ForEach-Object { [pscustomobject]@{ Id = $_.id; '@odata.type' = $_.'@odata.type' } })
+        EligibleAssignments = $Eligible
+    }
+}
+
 function GetConfigurationsForPimGroups{
     <#
     .SYNOPSIS
@@ -758,7 +853,8 @@ function GetConfigurationsForPimGroups{
         privilegedAccess groups API, batch fetches display names, batch fetches
         policy assignments to get policyIds, then batch fetches all policy rules.
         The resulting rules are attached to the matching roles in the privileged
-        role array.
+        role array. For permanent active group role assignments, also retrieves
+        membership and PIM schedules to evaluate the MS.AAD.7.4v1 exception.
     .PARAMETER PrivilegedRoleArray
         The array of privileged role objects to enrich. Policy rules for PIM groups are added to the roles those groups
         are assigned to, in place.
@@ -798,7 +894,7 @@ function GetConfigurationsForPimGroups{
 
     # Batch fetch PIM group names ($PIMGroups only returns Id, not DisplayName)
     $GroupDisplayNameResults = Invoke-GraphBatchRequest -InputObject $PIMGroups `
-        -UrlScript { "/groups/$($_.Id)?`$select=displayName" } `
+        -UrlScript { "/groups/$($_.Id)?`$select=displayName,isAssignableToRole" } `
         -M365Environment $M365Environment -ApiVersion "beta"
 
     # Write a note to the log about PIM groups that no longer exist in the Entra directory
@@ -860,6 +956,51 @@ function GetConfigurationsForPimGroups{
         # Add PIM Group display name (already fetched and stored on the $Group object)
         AddRuleSource -Source $Group.DisplayName -SourceType "PIM Group" -Rules $PIMGroupsPolicyRules
 
+        $GroupMembership = $null
+        $PermanentAssignments = @($PrivilegedRoleArray.Assignments | Where-Object {
+            $_.PrincipalId -eq $Group.Id -and $null -eq $_.EndDateTime
+        })
+        if ($PermanentAssignments.Count -gt 0) {
+            # Use the paginated Graph helper, not batch responses that may contain only the first page.
+            $MembershipData = @{}
+            foreach ($Command in @(
+                "Get-MgBetaGroupMember",
+                "Get-MgBetaIdentityGovernancePrivilegedAccessGroupAssignmentScheduleInstance"
+            )) {
+                # Encode filters so the request helper recognizes the endpoint as an absolute URI.
+                $Endpoint = [uri](Get-ScubaGearGraphEndpoint -CmdletName $Command -Environment $M365Environment -Id $Group.Id)
+                $Response = Invoke-GraphDirectly -Uri $Endpoint.AbsoluteUri -ErrorAction Stop
+                if ($null -eq $Response.Value) {
+                    throw "Missing membership data for PIM group $($Group.Id) from $Command."
+                }
+                $MembershipData[$Command] = @(ConvertFrom-GraphHashtable -GraphData $Response.Value)
+            }
+            $EligibleAssignments = @(GetPimGroupEligibleAssignments -GroupId $Group.Id)
+
+            # Groups are allowed as eligible members of role-assignable groups. Gather evidence for each so the
+            # Rego can vet them. A failure leaves the group unvetted, which fails closed.
+            $NestedGroups = @()
+            foreach ($NestedId in @($EligibleAssignments | Where-Object PrincipalType -eq "group" | ForEach-Object PrincipalId | Select-Object -Unique)) {
+                try {
+                    $NestedGroups += GetNestedPimGroupEvidence -GroupId $NestedId -PimGroupIds @($AllPIMGroups.Id)
+                }
+                catch {
+                    Write-ScubaLog -Message "Could not collect evidence for nested group $NestedId of PIM group $($Group.Id): $($_.Exception.Message)" -Level Info -Source "GetConfigurationsForPimGroups"
+                }
+            }
+
+            $GroupMembership = [pscustomobject]@{
+                Id = $Group.Id
+                DisplayName = $Group.DisplayName
+                IsAssignableToRole = $GroupDisplayNameResults[$Group.Id].body.isAssignableToRole
+                Members = @($MembershipData["Get-MgBetaGroupMember"] | Select-Object Id, DisplayName, '@odata.type')
+                ActiveAssignments = $MembershipData["Get-MgBetaIdentityGovernancePrivilegedAccessGroupAssignmentScheduleInstance"]
+                EligibleAssignments = $EligibleAssignments
+                NestedGroups = $NestedGroups
+                Rules = $PIMGroupsPolicyRules
+            }
+        }
+
         # Filter all the role assignments for this group
         $RoleAssignmentsForGroup = $AllRoleAssignments | Where-Object { $_.PrincipalId -eq $Group.Id }
 
@@ -874,6 +1015,14 @@ function GetConfigurationsForPimGroups{
                 }
                 else {
                     $Role | Add-Member -Name "Rules" -Value $PIMGroupsPolicyRules -MemberType NoteProperty
+                }
+                if ($null -ne $GroupMembership) {
+                    if (-not $Role.psobject.Properties['PimGroups']) {
+                        $Role | Add-Member -Name "PimGroups" -Value @() -MemberType NoteProperty
+                    }
+                    if ($Group.Id -notin @($Role.PimGroups.Id)) {
+                        $Role.PimGroups += $GroupMembership
+                    }
                 }
             }
         }

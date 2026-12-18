@@ -239,6 +239,8 @@ Aad:
         - "22222222-2222-2222-2222-222222222222"  # Service account group
 ```
 
+For MS.AAD.7.4v1, a permanently active role assignment to a PIM for Groups group does not need a static `RoleExclusions.Groups` entry when ScubaGear can verify eligible membership (directly or through a role-assignable nested group containing only users), time-limited member activations, and a policy requiring active assignment expiration. Standing members, missing evidence, or groups without those controls remain subject to the check. This automatic exception does not apply to MS.AAD.7.5v1.
+
 #### Conditional Access Policy Exclusions
 
 The `Aad` top level key allows the user to specify configurations specific to the Entra Id baseline. Under the `Aad` key is the policy identifier such as `MS.AAD.1.1v1` and under that is the `CapExclusions` key where exclusions are defined. `CapExclusions` supports four fields:

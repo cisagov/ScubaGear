@@ -156,6 +156,267 @@ test_OnPremisesImmutableId_Incorrect_V2 if {
 
 # Policy MS.AAD.7.4v1
 #--
+PimControlledGroup := {
+    "Id": "pim-group",
+    "IsAssignableToRole": true,
+    "Rules": [{"Id": "Expiration_Admin_Assignment", "IsExpirationRequired": true}],
+    "Members": [{"Id": "eligible-user", "DisplayName": "Eligible User", "@odata.type": "#microsoft.graph.user"}],
+    "ActiveAssignments": [{
+        "GroupId": "pim-group",
+        "PrincipalId": "eligible-user",
+        "AccessId": "member",
+        "MemberType": "direct",
+        "AssignmentType": "activated",
+        "StartDateTime": "2026-12-17T14:00:00Z",
+        "EndDateTime": "2026-12-17T22:00:00Z"
+    }],
+    "EligibleAssignments": [{
+        "GroupId": "pim-group",
+        "PrincipalId": "eligible-user",
+        "PrincipalType": "user",
+        "AccessId": "member",
+        "MemberType": "direct"
+    }]
+}
+
+NestedGroup := {
+    "Id": "nested-group",
+    "IsAssignableToRole": true,
+    "Members": [{"Id": "nested-user", "@odata.type": "#microsoft.graph.user"}],
+    "EligibleAssignments": []
+}
+
+# Users reach the group only through an eligible nested group.
+PimControlledGroupViaNested := json.patch(PimControlledGroup, [
+    {"op": "replace", "path": "/EligibleAssignments", "value": [{
+        "GroupId": "pim-group",
+        "PrincipalId": "nested-group",
+        "PrincipalType": "group",
+        "AccessId": "member",
+        "MemberType": "direct"
+    }]},
+    {"op": "replace", "path": "/Members", "value": [{"Id": "nested-user", "@odata.type": "#microsoft.graph.user"}]},
+    {"op": "replace", "path": "/ActiveAssignments/0/PrincipalId", "value": "nested-user"},
+    {"op": "add", "path": "/NestedGroups", "value": [NestedGroup]}
+])
+
+PimGroupRoles := [{
+    "DisplayName": "Global Administrator",
+    "Assignments": [{
+        "PrincipalId": "pim-group",
+        "StartDateTime": "2026-12-17T14:00:00Z",
+        "EndDateTime": null
+    }],
+    "PimGroups": [PimControlledGroup]
+}]
+
+test_PimGroupPermanentRole_EligibleActivation if {
+    Output := aad.tests with input.privileged_roles as PimGroupRoles
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+    TestResult("MS.AAD.7.5v1", Output, "0 role(s) assigned to users outside of PIM", true)
+}
+
+test_PimGroupPermanentRole_NoActiveMembers if {
+    Group := json.patch(PimControlledGroup, [
+        {"op": "replace", "path": "/Members", "value": []},
+        {"op": "replace", "path": "/ActiveAssignments", "value": []}
+    ])
+    Roles := json.patch(PimGroupRoles, [{"op": "replace", "path": "/0/PimGroups/0", "value": Group}])
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+}
+
+test_PimGroupPermanentRole_RejectsUnsafeOrMissingEvidence if {
+    every Patch in [
+        {"op": "replace", "path": "/ActiveAssignments/0/AssignmentType", "value": "assigned"},
+        {"op": "replace", "path": "/ActiveAssignments/0/EndDateTime", "value": null},
+        {"op": "replace", "path": "/ActiveAssignments/0/EndDateTime", "value": ""},
+        {"op": "replace", "path": "/ActiveAssignments/0/EndDateTime", "value": "2026-12-17T13:00:00Z"},
+        {"op": "replace", "path": "/ActiveAssignments/0/GroupId", "value": "other-group"},
+        {"op": "replace", "path": "/ActiveAssignments/0/MemberType", "value": "indirect"},
+        {"op": "replace", "path": "/EligibleAssignments/0/GroupId", "value": "other-group"},
+        {"op": "replace", "path": "/EligibleAssignments/0/AccessId", "value": "owner"},
+        {"op": "replace", "path": "/EligibleAssignments/0/PrincipalType", "value": "servicePrincipal"},
+        {"op": "replace", "path": "/EligibleAssignments/0/PrincipalType", "value": "group"},
+        {"op": "remove", "path": "/EligibleAssignments/0/PrincipalType"},
+        {"op": "add", "path": "/EligibleAssignments/-", "value": {
+            "GroupId": "pim-group", "PrincipalId": "unknown-principal", "PrincipalType": "unknown",
+            "AccessId": "member", "MemberType": "direct"
+        }},
+        {"op": "replace", "path": "/EligibleAssignments", "value": []},
+        {"op": "replace", "path": "/ActiveAssignments", "value": []},
+        {"op": "replace", "path": "/Members/0/Id", "value": "standing-user"},
+        {"op": "replace", "path": "/Members/0/@odata.type", "value": "#microsoft.graph.group"},
+        {"op": "replace", "path": "/Rules/0/IsExpirationRequired", "value": false},
+        {"op": "replace", "path": "/IsAssignableToRole", "value": false},
+        {"op": "remove", "path": "/Members"},
+        {"op": "remove", "path": "/ActiveAssignments"},
+        {"op": "remove", "path": "/EligibleAssignments"},
+        {"op": "remove", "path": "/Rules"}
+    ] {
+        Group := json.patch(PimControlledGroup, [Patch])
+        PimFails(Group)
+    }
+}
+
+PimNestedRoles(Group) := json.patch(PimGroupRoles, [{"op": "replace", "path": "/0/PimGroups/0", "value": Group}])
+
+PimDetails(Group) := [Test.ReportDetails |
+    some Test in aad.tests with input.privileged_roles as PimNestedRoles(Group)
+                           with input.service_plans as ServicePlans
+    Test.PolicyId == "MS.AAD.7.4v1"
+][0]
+
+PimNoteDetails(Reason) := concat("", [
+    "1 role(s) that contain users with permanent active assignment:<br/>Global Administrator",
+    "<br/><br/><b>PIM for Groups exemption not applied</b> (review in the Entra admin center under ",
+    "Identity governance > Privileged Identity Management > Groups):<br/>",
+    "pim-group (Global Administrator): ",
+    Reason
+])
+
+PimFails(Group) if {
+    startswith(PimDetails(Group), "1 role(s) that contain users with permanent active assignment:<br/>Global Administrator")
+    some Test in aad.tests with input.privileged_roles as PimNestedRoles(Group)
+                           with input.service_plans as ServicePlans
+    Test.PolicyId == "MS.AAD.7.4v1"
+    Test.RequirementMet == false
+}
+
+test_PimGroupPermanentRole_ReportsNestedGroupReason if {
+    Group := json.patch(PimControlledGroupViaNested, [{"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": false}])
+    PimDetails(Group) == PimNoteDetails("nested group nested-group is not role-assignable")
+}
+
+test_PimGroupPermanentRole_ReportsDenialReasons if {
+    every Case in [
+        [[{"op": "replace", "path": "/Rules/0/IsExpirationRequired", "value": false}],
+            "the group policy does not require expiration of active assignments"],
+        [[{"op": "replace", "path": "/IsAssignableToRole", "value": false}], "the group is not role-assignable"],
+        [[{"op": "replace", "path": "/ActiveAssignments/0/AssignmentType", "value": "assigned"}],
+            "Eligible User (eligible-user) has a standing active assignment that is not a PIM activation"],
+        [[{"op": "replace", "path": "/ActiveAssignments/0/EndDateTime", "value": null}],
+            "Eligible User (eligible-user) is permanently active in the group"],
+        [[{"op": "replace", "path": "/ActiveAssignments/0/EndDateTime", "value": "2026-12-17T13:00:00Z"}],
+            "Eligible User (eligible-user) has an activation with an invalid period"],
+        [[{"op": "replace", "path": "/ActiveAssignments/0/PrincipalId", "value": "standing-user"}],
+            "standing-user is active in the group without an eligible assignment"],
+        [[{"op": "replace", "path": "/Members/0/@odata.type", "value": "#microsoft.graph.group"}],
+            "Eligible User (eligible-user) is a member that is not a user"],
+        [[{"op": "replace", "path": "/EligibleAssignments", "value": []}], "no eligible user can activate membership"],
+        [[{"op": "replace", "path": "/EligibleAssignments/0/PrincipalType", "value": "servicePrincipal"}],
+            "eligible member eligible-user is not a user or group"],
+        [[{"op": "replace", "path": "/EligibleAssignments/0/MemberType", "value": "indirect"}],
+            "eligible member eligible-user has an unsupported membership type"],
+        [[{"op": "replace", "path": "/ActiveAssignments", "value": []}, {"op": "replace", "path": "/Members/0/Id", "value": "standing-user"}],
+            "Eligible User (standing-user) is a member without an eligible assignment"]
+    ] {
+        Details := PimDetails(json.patch(PimControlledGroup, Case[0]))
+        contains(Details, "PIM for Groups exemption not applied")
+        contains(Details, "pim-group (Global Administrator): ")
+        contains(Details, Case[1])
+    }
+}
+
+test_PimGroupPermanentRole_ReportsNestedGroupDenialReasons if {
+    every Case in [
+        [[{"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"}],
+            "nested group nested-group contains members that are not users"],
+        [[{"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {"PrincipalId": "deeper", "PrincipalType": "group"}}],
+            "nested group nested-group has its own eligible groups or unresolved members, and deeper nesting is not evaluated"],
+        [[{"op": "replace", "path": "/NestedGroups", "value": []}], "nested group nested-group could not be evaluated"]
+    ] {
+        contains(PimDetails(json.patch(PimControlledGroupViaNested, Case[0])), Case[1])
+    }
+}
+
+test_PimGroupPermanentRole_NoReasonWhenExempted if {
+    PimDetails(PimControlledGroup) == "0 role(s) that contain users with permanent active assignment"
+}
+
+# A group the config explicitly excludes does not fail, so it produces no note.
+test_PimGroupPermanentRole_NoReasonWhenConfigured if {
+    Group := json.patch(PimControlledGroup, [{"op": "replace", "path": "/IsAssignableToRole", "value": false}])
+    Output := aad.tests with input.privileged_roles as PimNestedRoles(Group)
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.Aad["MS.AAD.7.4v1"] as ScubaConfig
+                        with input.scuba_config.Aad["MS.AAD.7.4v1"].RoleExclusions.Groups as ["pim-group"]
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+}
+
+# Without PIM group evidence the report keeps its original text.
+test_PimGroupPermanentRole_NoNoteWithoutEvidence if {
+    Roles := json.patch(PimGroupRoles, [{"op": "remove", "path": "/0/PimGroups"}])
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output,
+        "1 role(s) that contain users with permanent active assignment:<br/>Global Administrator", false)
+}
+
+test_PimGroupPermanentRole_EligibleNestedGroup if {
+    Output := aad.tests with input.privileged_roles as PimNestedRoles(PimControlledGroupViaNested)
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+}
+
+# Activation through a nested eligible group can be reported with an inherited member type.
+test_PimGroupPermanentRole_NestedActivationInheritedMemberType if {
+    Group := json.patch(PimControlledGroupViaNested, [
+        {"op": "replace", "path": "/ActiveAssignments/0/MemberType", "value": "group"}
+    ])
+    Output := aad.tests with input.privileged_roles as PimNestedRoles(Group)
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+}
+
+test_PimGroupPermanentRole_NestedGroupRejectsUnsafeOrMissingEvidence if {
+    every Patch in [
+        {"op": "replace", "path": "/NestedGroups/0/IsAssignableToRole", "value": false},
+        {"op": "replace", "path": "/NestedGroups/0/Members/0/@odata.type", "value": "#microsoft.graph.group"},
+        {"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {
+            "PrincipalId": "deeper-group", "PrincipalType": "group"
+        }},
+        {"op": "add", "path": "/NestedGroups/0/EligibleAssignments/-", "value": {
+            "PrincipalId": "unknown-principal", "PrincipalType": "unknown"
+        }},
+        {"op": "replace", "path": "/NestedGroups", "value": []},
+        {"op": "remove", "path": "/NestedGroups"},
+        {"op": "replace", "path": "/NestedGroups/0/Id", "value": "other-group"},
+        {"op": "replace", "path": "/Members/0/Id", "value": "standing-user"},
+        {"op": "replace", "path": "/ActiveAssignments/0/PrincipalId", "value": "standing-user"},
+        {"op": "replace", "path": "/ActiveAssignments/0/AssignmentType", "value": "assigned"}
+    ] {
+        Group := json.patch(PimControlledGroupViaNested, [Patch])
+        PimFails(Group)
+    }
+}
+
+test_PimGroupPermanentRole_IgnoresOwners if {
+    Group := json.patch(PimControlledGroup, [{"op": "add", "path": "/ActiveAssignments/-", "value": {
+        "AccessId": "owner", "PrincipalId": "owner", "AssignmentType": "assigned", "EndDateTime": null
+    }}])
+    Roles := json.patch(PimGroupRoles, [{"op": "replace", "path": "/0/PimGroups/0", "value": Group}])
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output, "0 role(s) that contain users with permanent active assignment", true)
+}
+
+test_PimGroupPermanentRole_DoesNotExemptOtherPrincipalsOr75 if {
+    Roles := json.patch(PimGroupRoles, [
+        {"op": "add", "path": "/0/Assignments/-", "value": {
+            "PrincipalId": "standing-user", "StartDateTime": null, "EndDateTime": null
+        }},
+        {"op": "replace", "path": "/0/Assignments/0/StartDateTime", "value": null}
+    ])
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+    TestResult("MS.AAD.7.4v1", Output,
+        "1 role(s) that contain users with permanent active assignment:<br/>Global Administrator", false)
+    TestResult("MS.AAD.7.5v1", Output, "1 role(s) assigned to users outside of PIM:<br/>Global Administrator", false)
+}
+
 test_AdditionalProperties_Correct_V1 if {
     Output := aad.tests with input.privileged_roles as PrivilegedRoles
                         with input.service_plans as ServicePlans

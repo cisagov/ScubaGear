@@ -18,6 +18,7 @@ The table below lists the minimum permissions and roles required for ScubaGear t
 |                         | Policy.Read.All                                 |               |                                       |                                       |
 |                         | PrivilegedAccess.Read.AzureADGroup              |               |                                       |                                       |
 |                         | PrivilegedEligibilitySchedule.Read.AzureADGroup |               |                                       |                                       |
+|                         | PrivilegedAssignmentSchedule.Read.AzureADGroup |               |                                       |                                       |
 |                         | RoleManagement.Read.Directory                   |               |                                       |                                       |
 |                         | RoleManagementPolicy.Read.AzureADGroup          |               |                                       |                                       |
 |                         | User.Read.All                                   |               |                                       |                                       |
