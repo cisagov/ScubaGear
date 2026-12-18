@@ -592,14 +592,14 @@ TestPlan:
         Postconditions: []
         ExpectedResult: true
 
-  - PolicyId: MS.AAD.3.9v1
+  - PolicyId: MS.AAD.3.9v2
     TestDriver: ScubaCached
     Tests:
-      - TestDescription: MS.AAD.3.9v1 Non-Compliant case - Device code block disabled
+      - TestDescription: MS.AAD.3.9v2 Non-Compliant case - Device code block disabled
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.3.9v1 Device code authentication SHOULD be blocked
+              displayName: MS.AAD.3.9v2 Device code authentication SHALL be blocked
               updates:
                 state: disabled
                 Conditions:
@@ -621,11 +621,11 @@ TestPlan:
                     - block
         Postconditions: []
         ExpectedResult: false
-      - TestDescription: MS.AAD.3.9v1 Compliant case - Device code block enabled
+      - TestDescription: MS.AAD.3.9v2 Compliant case - Device code block enabled
         Preconditions:
           - Command: UpdateCachedConditionalAccessPolicyByName
             Splat:
-              displayName: MS.AAD.3.9v1 Device code authentication SHOULD be blocked
+              displayName: MS.AAD.3.9v2 Device code authentication SHALL be blocked
               updates:
                 state: enabled
                 Conditions:
