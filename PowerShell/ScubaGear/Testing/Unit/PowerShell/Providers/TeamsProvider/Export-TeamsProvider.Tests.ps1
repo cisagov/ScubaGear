@@ -44,6 +44,8 @@ InModuleScope -ModuleName ExportTeamsProvider {
             }
 
             Mock -ModuleName ExportTeamsProvider Import-Module {}
+            function Write-ScubaLog {throw 'this will be mocked'}
+            Mock -ModuleName ExportTeamsProvider Write-ScubaLog {}
 
             function Get-CommandTracker {}
             Mock -ModuleName ExportTeamsProvider Get-CommandTracker {

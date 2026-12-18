@@ -550,7 +550,9 @@ InModuleScope -ModuleName ExportPowerBIProvider {
                     throw (New-RestError -Message "The remote server returned an error: (401) Unauthorized.")
                 }
                 Export-PowerBIProvider -CertificateBasedAuth -LicenseFound $true -AccessToken 'mock-token' -BaseUrl 'https://api.powerbi.com' | Out-Null
-                Should -Invoke -ModuleName ExportPowerBIProvider -CommandName Write-ScubaLog -Times 1 -Exactly
+                Should -Invoke -ModuleName ExportPowerBIProvider -CommandName Write-ScubaLog -Times 1 -Exactly -ParameterFilter {
+                    $Message -eq 'Power BI permissions guidance' -and $Data.Error -match '401'
+                }
             }
 
             It 'logs the guidance at Info level' {
@@ -559,7 +561,7 @@ InModuleScope -ModuleName ExportPowerBIProvider {
                 }
                 Export-PowerBIProvider -LicenseFound $true -AccessToken 'mock-token' -BaseUrl 'https://api.powerbi.com' | Out-Null
                 Should -Invoke -ModuleName ExportPowerBIProvider -CommandName Write-ScubaLog -Times 1 -Exactly -ParameterFilter {
-                    $Level -eq 'Info'
+                    $Message -eq 'Power BI permissions guidance' -and $Level -eq 'Info'
                 }
             }
 
@@ -576,7 +578,9 @@ InModuleScope -ModuleName ExportPowerBIProvider {
             It 'does not log guidance when the API call succeeds' {
                 Mock -ModuleName ExportPowerBIProvider Get-PowerBITenantSettingsRest { New-MockAdminSettings }
                 Export-PowerBIProvider -LicenseFound $true -AccessToken 'mock-token' -BaseUrl 'https://api.powerbi.com' | Out-Null
-                Should -Invoke -ModuleName ExportPowerBIProvider -CommandName Write-ScubaLog -Times 0 -Exactly
+                Should -Invoke -ModuleName ExportPowerBIProvider -CommandName Write-ScubaLog -Times 0 -Exactly -ParameterFilter {
+                    $Message -eq 'Power BI permissions guidance'
+                }
             }
 
             # Guards the console and log copies against drifting apart.
