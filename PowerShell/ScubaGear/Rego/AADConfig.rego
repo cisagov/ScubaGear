@@ -2477,7 +2477,7 @@ PimActivationOk(Assignment) if {
 PimNestedGroupReasons(Group, NestedId) := Missing | NotAssignable | NonUsers | OwnGroups if {
     Missing := {Reason |
         not PimNestedGroupEvidence(Group, NestedId)
-        Reason := sprintf("nested group %v could not be evaluated", [NestedId])
+        Reason := $"nested group {NestedId} could not be evaluated"
     }
     NotAssignable := {Reason |
         some Nested in object.get(Group, "NestedGroups", [])
@@ -2563,7 +2563,10 @@ PimGroupDenialReasons(Group) := Reasons if {
         Member["@odata.type"] != "#microsoft.graph.user"
         Reason := sprintf("%v is a member that is not a user", [PimPrincipalName(Group, Member.Id)])
     }
-    Reasons := NotAssignable | NoExpiration | EligibleMembers | NoUsers | Active | Standing | BadActivation | ActiveNotEligible | NotEligible | NonUserMembers
+    ConfigReasons := NotAssignable | NoExpiration | EligibleMembers | NoUsers
+    ActiveReasons := Active | Standing | BadActivation | ActiveNotEligible
+    MemberReasons := NotEligible | NonUserMembers
+    Reasons := ConfigReasons | ActiveReasons | MemberReasons
 }
 
 # Name and ID of a group member so the report says where to look.
@@ -2609,13 +2612,16 @@ PimGroupDenialNotes := sort([Note |
     Note := sprintf("%v (%v): %v", [PimName(Group), Role.DisplayName, concat("; ", sort(Reasons))])
 ])
 
+PimReviewPath := "Identity governance > Privileged Identity Management > Groups"
+
 PermanentActiveDetails(Roles, Description) := Details if {
     count(Roles) > 0
     count(Aad2P2Licenses) > 0
     count(PimGroupDenialNotes) > 0
     Details := concat("", [
         ReportDetailsArrayLicenseWarning(Roles, Description),
-        "<br/><br/><b>PIM for Groups exemption not applied</b> (review in the Entra admin center under Identity governance > Privileged Identity Management > Groups):<br/>",
+        "<br/><br/><b>PIM for Groups exemption not applied</b> ",
+        $"(review in the Entra admin center under {PimReviewPath}):<br/>",
         concat("<br/>", PimGroupDenialNotes)
     ])
 } else := ReportDetailsArrayLicenseWarning(Roles, Description)
