@@ -592,6 +592,7 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
     }
 
     # If the object type was not supplied we need to determine whether it is a user or a group.
+    $IsDynamicGroup = $false
     if ($Objecttype -eq "") {
         try {
             $DirectoryObject = Invoke-GraphDirectly -Commandlet "Get-MgBetaDirectoryObject" -M365Environment $M365Environment -id $ObjectId
@@ -609,6 +610,8 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
 
         # Extract what type of object this is.
         $Objecttype = $DirectoryObject."@odata.type" -replace "#microsoft.graph."
+        # Dynamic membership groups cannot be enrolled in PIM for Groups, so PIM rejects eligibility queries for them.
+        $IsDynamicGroup = $Objecttype -eq "group" -and @($DirectoryObject.GroupTypes) -contains "DynamicMembership"
     }
 
     if ($Objecttype -eq "user") {
@@ -681,7 +684,8 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
 
         # Since this is a group, we need to also process assignments in PIM in case it is in PIM for Groups
         # If the premium license for PIM is there, process the users that are "member" of the PIM group as Eligible
-        if ($TenantHasPremiumLicense) {
+        # Dynamic membership groups are skipped because they cannot be in PIM; their direct members were processed above.
+        if ($TenantHasPremiumLicense -and -not $IsDynamicGroup) {
             # Get the users that are assigned to the PIM group as Eligible members
             # This will retrieve information from the Graph API directly and not use the cmdlet. API information is contained within the Permissions JSON file.
             try {
@@ -689,6 +693,11 @@ function LoadObjectDataIntoPrivilegedUserHashtable {
             }
             catch {
                 if ($_.Exception.Message -match "Request_ResourceNotFound|\b404\b|Not Found") {
+                    $PIMGroupMembers = @()
+                }
+                elseif ($_.Exception.Message -match "BadRequest|\b400\b|Bad Request") {
+                    # PIM rejects the query for groups that cannot be enrolled in PIM for Groups. Keep the members already found.
+                    Write-Warning "Processing privileged users. PIM eligibility could not be queried for group $GroupId, so only its direct members were counted: $($_.Exception.Message)"
                     $PIMGroupMembers = @()
                 }
                 else {
