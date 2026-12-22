@@ -29,6 +29,11 @@ InModuleScope ServicePrincipal {
                         scubaGearProduct    = 'sharepoint'
                     },
                     [PSCustomObject]@{
+                        leastPermissions    = @('PrivilegedAssignmentSchedule.Read.AzureADGroup')
+                        resourceAPIAppId    = '00000003-0000-0000-c000-000000000000'
+                        scubaGearProduct    = 'aad'
+                    },
+                    [PSCustomObject]@{
                         leastPermissions    = @('PrivilegedEligibilitySchedule.Read.AzureADGroup')
                         resourceAPIAppId    = '00000003-0000-0000-c000-000000000000'
                         scubaGearProduct    = 'aad'
@@ -70,6 +75,12 @@ InModuleScope ServicePrincipal {
                         resourceAPIAppId = '00000003-0000-0000-c000-000000000000'
                         APIName = 'Policy.Read.All'
                         AppRoleID = '246dd0d5-5bd0-4def-940b-0421030a5b68'
+                        Product = 'aad'
+                    },
+                    [PSCustomObject]@{
+                        resourceAPIAppId = '00000003-0000-0000-c000-000000000000'
+                        APIName = 'PrivilegedAssignmentSchedule.Read.AzureADGroup'
+                        AppRoleID = 'cd4161cb-f098-48f8-a884-1eda9a42434c'
                         Product = 'aad'
                     },
                     [PSCustomObject]@{

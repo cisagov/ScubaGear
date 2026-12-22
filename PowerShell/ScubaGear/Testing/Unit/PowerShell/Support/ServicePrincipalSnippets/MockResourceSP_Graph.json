@@ -8,6 +8,10 @@
             "value": "Policy.Read.All"
         },
         {
+            "id": "cd4161cb-f098-48f8-a884-1eda9a42434c",
+            "value": "PrivilegedAssignmentSchedule.Read.AzureADGroup"
+        },
+        {
             "id": "edb419d6-7edc-42a3-9345-509bfdf5d87c",
             "value": "PrivilegedEligibilitySchedule.Read.AzureADGroup"
         },

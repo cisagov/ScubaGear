@@ -229,6 +229,15 @@ InModuleScope ConnectHelpers {
             }
         }
 
+        It 'sends an absolute URI with an unencoded OData filter as given instead of treating it as relative' {
+            Mock Invoke-RestMethod { [pscustomobject]@{ value = @() } }
+            $Absolute = "https://graph.microsoft.com/beta/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances?`$filter=groupId eq 'group-1'"
+
+            Invoke-ScubaGraphRequest -Uri $Absolute | Out-Null
+
+            Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { $Uri -eq $Absolute }
+        }
+
         It 'aggregates Graph collection pages' {
             Mock Invoke-RestMethod {
                 if ($Uri -eq 'https://graph.microsoft.com/page2') {

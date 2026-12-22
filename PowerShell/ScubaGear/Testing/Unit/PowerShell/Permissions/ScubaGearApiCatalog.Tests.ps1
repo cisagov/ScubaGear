@@ -76,10 +76,10 @@ Describe -Tag 'PermissionsHelper' -Name 'ScubaGearApiCatalog.json structure' {
         $ByType = @{}
         $script:Catalog | Group-Object entryType | ForEach-Object { $ByType[$_.Name] = $_.Count }
         $ByType['graphConnect']  | Should -Be 3  -Because 'Connect-MgGraph base URL, one per environment grouping'
-        $ByType['graphResource'] | Should -Be 50 -Because 'one Graph cmdlet resource record each'
+        $ByType['graphResource'] | Should -Be 51 -Because 'one Graph cmdlet resource record each'
         $ByType['restBase']      | Should -Be 19 -Because 'per-product REST API host records across environments'
         $ByType['restHelper']    | Should -Be 14 -Because 'provider REST helper functions with a fixed path'
-        $script:Catalog.Count    | Should -Be 86 -Because 'total catalog size; change this only when intentionally adding or removing an API'
+        $script:Catalog.Count    | Should -Be 87 -Because 'total catalog size; change this only when intentionally adding or removing an API'
     }
 
     It 'has a unique functionName for every graphResource (exactly one entry per Graph cmdlet)' {

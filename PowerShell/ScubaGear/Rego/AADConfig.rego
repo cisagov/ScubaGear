@@ -2365,25 +2365,259 @@ tests contains {
 #--
 default PrivilegedRoleExclusions(_, _) := false
 
-# Get all privileged roles that have permenant assignment.
-# Get all users that are allowed permenant assignment from config
-# for users & groups. If there are users with permenant assignment
-# return true if all users + groups are in the config.
+# Member (not owner) eligibility assignments of a PIM group. Eligibility may be permanent or time-bound.
+PimGroupEligibleMembers(Group) := [Assignment |
+    some Assignment in Group.EligibleAssignments
+    Assignment.GroupId == Group.Id
+    Assignment.AccessId == "member"
+]
+
+# A group nested as an eligible member is trusted when it has only user members and no eligible groups
+# of its own. Its type does not matter: it can be role-assignable, dynamic or an ordinary group. Deeper
+# nesting is not evaluated and fails closed.
+PimGroupNestedVetted(Group, NestedId) if {
+    some Nested in object.get(Group, "NestedGroups", [])
+    Nested.Id == NestedId
+    every Member in Nested.Members {
+        Member["@odata.type"] == "#microsoft.graph.user"
+    }
+    every Assignment in Nested.EligibleAssignments {
+        Assignment.PrincipalType == "user"
+    }
+}
+
+PimGroupEligibleMemberAllowed(_, Assignment) if {
+    Assignment.PrincipalType == "user"
+}
+
+PimGroupEligibleMemberAllowed(Group, Assignment) if {
+    Assignment.PrincipalType == "group"
+    PimGroupNestedVetted(Group, Assignment.PrincipalId)
+}
+
+# Users that can activate membership: direct eligible users plus the users of eligible nested groups.
+PimGroupReachableUsers(Group) := Direct | Nested if {
+    Direct := {Assignment.PrincipalId |
+        some Assignment in PimGroupEligibleMembers(Group)
+        Assignment.PrincipalType == "user"
+        is_string(Assignment.PrincipalId)
+    }
+    Nested := {Member.Id |
+        some Assignment in PimGroupEligibleMembers(Group)
+        Assignment.PrincipalType == "group"
+        some NestedGroup in object.get(Group, "NestedGroups", [])
+        NestedGroup.Id == Assignment.PrincipalId
+        some Member in NestedGroup.Members
+    }
+}
+
+# Permanent role assignment is allowed only when group membership controls activation.
+PimGroupControlsActivation(Role, PrincipalId) if {
+    some Group in object.get(Role, "PimGroups", [])
+    Group.Id == PrincipalId
+    Group.IsAssignableToRole == true
+
+    some Rule in Group.Rules
+    Rule.Id == "Expiration_Admin_Assignment"
+    Rule.IsExpirationRequired == true
+
+    # Every eligible member must be a user or a vetted nested group.
+    every Assignment in PimGroupEligibleMembers(Group) {
+        lower(Assignment.MemberType) in {"direct", "group"}
+        PimGroupEligibleMemberAllowed(Group, Assignment)
+    }
+
+    ReachableUsers := PimGroupReachableUsers(Group)
+    Count(ReachableUsers) > 0
+
+    ActiveMembers := [Assignment |
+        some Assignment in Group.ActiveAssignments
+        Assignment.AccessId == "member"
+    ]
+    every Assignment in ActiveMembers {
+        Assignment.GroupId == Group.Id
+        lower(Assignment.MemberType) in {"direct", "group"}
+        lower(Assignment.AssignmentType) == "activated"
+        time.parse_rfc3339_ns(Assignment.EndDateTime) > time.parse_rfc3339_ns(Assignment.StartDateTime)
+        Assignment.PrincipalId in ReachableUsers
+    }
+
+    ActiveMemberIds := {Assignment.PrincipalId | some Assignment in ActiveMembers}
+    every Member in Group.Members {
+        Member["@odata.type"] == "#microsoft.graph.user"
+        Member.Id in ReachableUsers
+        Member.Id in ActiveMemberIds
+    }
+}
+
 PrivilegedRoleExclusions(PrivilegedRole, PolicyID) := true if {
-    PrivilegedRoleAssignedPrincipals := {x.PrincipalId | some x in PrivilegedRole.Assignments; x.EndDateTime == null}
-    Count(PrivilegedRoleAssignedPrincipals) > 0
+    PrivilegedRoleAssignedPrincipals := {x.PrincipalId |
+        some x in PrivilegedRole.Assignments
+        x.EndDateTime == null
+        not PimGroupControlsActivation(PrivilegedRole, x.PrincipalId)
+    }
 
     AllowedPrivilegedRoleUsers := {y | some y in input.scuba_config.Aad[PolicyID].RoleExclusions.Users; y != null}
     AllowedPrivilegedRoleGroups := {y | some y in input.scuba_config.Aad[PolicyID].RoleExclusions.Groups; y != null}
     Count(PrivilegedRoleAssignedPrincipals - (AllowedPrivilegedRoleUsers | AllowedPrivilegedRoleGroups)) != 0
 }
 
-# if no users with permenant assignment & config empty, return true
-PrivilegedRoleExclusions(PrivilegedRole, PolicyID) := true if {
-    Count({x.PrincipalId | some x in PrivilegedRole.Assignments; x.EndDateTime == null}) > 0
-    Count({y | some y in input.scuba_config.Aad[PolicyID].RoleExclusions.Users; y != null}) == 0
-    Count({y | some y in input.scuba_config.Aad[PolicyID].RoleExclusions.Groups; y != null}) == 0
+# Display name of a group object, falling back to its ID.
+PimName(Object) := Object.DisplayName if {
+    is_string(Object.DisplayName)
+    Object.DisplayName != ""
+} else := object.get(Object, "Id", "unknown")
+
+PimActivationOk(Assignment) if {
+    lower(Assignment.AssignmentType) == "activated"
+    time.parse_rfc3339_ns(Assignment.EndDateTime) > time.parse_rfc3339_ns(Assignment.StartDateTime)
 }
+
+PimNestedGroupReasons(Group, NestedId) := Missing | NonUsers | OwnGroups if {
+    Missing := {Reason |
+        not PimNestedGroupEvidence(Group, NestedId)
+        Reason := $"nested group {NestedId} could not be evaluated"
+    }
+    NonUsers := {Reason |
+        some Nested in object.get(Group, "NestedGroups", [])
+        Nested.Id == NestedId
+        some Member in Nested.Members
+        Member["@odata.type"] != "#microsoft.graph.user"
+        Reason := sprintf("nested group %v contains members that are not users", [PimName(Nested)])
+    }
+    OwnGroups := {Reason |
+        some Nested in object.get(Group, "NestedGroups", [])
+        Nested.Id == NestedId
+        some Eligible in Nested.EligibleAssignments
+        Eligible.PrincipalType != "user"
+        Reason := sprintf("nested group %v has its own eligible groups or unresolved members, and deeper nesting is not evaluated", [PimName(Nested)])
+    }
+}
+
+PimNestedGroupEvidence(Group, NestedId) if {
+    some Nested in object.get(Group, "NestedGroups", [])
+    Nested.Id == NestedId
+}
+
+# Why a PIM group's permanent role assignment does not meet the PIM for Groups requirements.
+PimGroupDenialReasons(Group) := Reasons if {
+    NotAssignable := {Reason |
+        not Group.IsAssignableToRole == true
+        Reason := "the group is not role-assignable"
+    }
+    NoExpiration := {Reason |
+        not PimGroupRequiresExpiration(Group)
+        Reason := "the group policy does not require expiration of active assignments"
+    }
+    EligibleMembers := {Reason |
+        some Assignment in PimGroupEligibleMembers(Group)
+        some Reason in PimEligibleMemberReasons(Group, Assignment)
+    }
+    NoUsers := {Reason |
+        not count(PimGroupReachableUsers(Group)) > 0
+        Reason := "no eligible user can activate membership"
+    }
+    Active := {Reason |
+        some Assignment in Group.ActiveAssignments
+        Assignment.AccessId == "member"
+        Assignment.EndDateTime == null
+        Reason := sprintf("%v is permanently active in the group", [PimPrincipalName(Group, Assignment.PrincipalId)])
+    }
+    Standing := {Reason |
+        some Assignment in Group.ActiveAssignments
+        Assignment.AccessId == "member"
+        Assignment.EndDateTime != null
+        lower(Assignment.AssignmentType) != "activated"
+        Reason := sprintf("%v has a standing active assignment that is not a PIM activation", [PimPrincipalName(Group, Assignment.PrincipalId)])
+    }
+    BadActivation := {Reason |
+        some Assignment in Group.ActiveAssignments
+        Assignment.AccessId == "member"
+        Assignment.EndDateTime != null
+        lower(Assignment.AssignmentType) == "activated"
+        not PimActivationOk(Assignment)
+        Reason := sprintf("%v has an activation with an invalid period", [PimPrincipalName(Group, Assignment.PrincipalId)])
+    }
+    ActiveNotEligible := {Reason |
+        some Assignment in Group.ActiveAssignments
+        Assignment.AccessId == "member"
+        not Assignment.PrincipalId in PimGroupReachableUsers(Group)
+        Reason := sprintf("%v is active in the group without an eligible assignment", [PimPrincipalName(Group, Assignment.PrincipalId)])
+    }
+    ActiveIds := {Assignment.PrincipalId | some Assignment in Group.ActiveAssignments}
+    NotEligible := {Reason |
+        some Member in Group.Members
+        not Member.Id in ActiveIds
+        not Member.Id in PimGroupReachableUsers(Group)
+        Reason := sprintf("%v is a member without an eligible assignment", [PimPrincipalName(Group, Member.Id)])
+    }
+    NonUserMembers := {Reason |
+        some Member in Group.Members
+        Member["@odata.type"] != "#microsoft.graph.user"
+        Reason := sprintf("%v is a member that is not a user", [PimPrincipalName(Group, Member.Id)])
+    }
+    ConfigReasons := NotAssignable | NoExpiration | EligibleMembers | NoUsers
+    ActiveReasons := Active | Standing | BadActivation | ActiveNotEligible
+    MemberReasons := NotEligible | NonUserMembers
+    Reasons := ConfigReasons | ActiveReasons | MemberReasons
+}
+
+# Name and ID of a group member so the report says where to look.
+PimPrincipalName(Group, Id) := sprintf("%v (%v)", [Member.DisplayName, Id]) if {
+    some Member in object.get(Group, "Members", [])
+    Member.Id == Id
+    is_string(Member.DisplayName)
+    Member.DisplayName != ""
+} else := Id
+
+PimGroupRequiresExpiration(Group) if {
+    some Rule in Group.Rules
+    Rule.Id == "Expiration_Admin_Assignment"
+    Rule.IsExpirationRequired == true
+}
+
+PimEligibleMemberReasons(Group, Assignment) := PimNestedGroupReasons(Group, Assignment.PrincipalId) if {
+    Assignment.PrincipalType == "group"
+}
+
+PimEligibleMemberReasons(_, Assignment) := {Reason} if {
+    not Assignment.PrincipalType in {"group", "user"}
+    Reason := sprintf("eligible member %v is not a user or group", [Assignment.PrincipalId])
+}
+
+PimEligibleMemberReasons(_, Assignment) := {Reason} if {
+    Assignment.PrincipalType == "user"
+    not lower(Assignment.MemberType) in {"direct", "group"}
+    Reason := sprintf("eligible member %v has an unsupported membership type", [Assignment.PrincipalId])
+}
+
+# One note per PIM group assignment that does not meet the PIM for Groups requirements, shown in the report.
+PimGroupDenialNotes := sort([Note |
+    some Role in input.privileged_roles
+    some Group in object.get(Role, "PimGroups", [])
+    some Assignment in Role.Assignments
+    Assignment.PrincipalId == Group.Id
+    Assignment.EndDateTime == null
+    not PimGroupControlsActivation(Role, Group.Id)
+    not Group.Id in {y | some y in input.scuba_config.Aad["MS.AAD.7.4v1"].RoleExclusions.Groups; y != null}
+    Reasons := PimGroupDenialReasons(Group)
+    count(Reasons) > 0
+    Note := sprintf("%v (%v): %v", [PimName(Group), Role.DisplayName, concat("; ", sort(Reasons))])
+])
+
+PimReviewPath := "Identity governance > Privileged Identity Management > Groups"
+
+PermanentActiveDetails(Roles, Description) := Details if {
+    count(Roles) > 0
+    count(Aad2P2Licenses) > 0
+    count(PimGroupDenialNotes) > 0
+    Details := concat("", [
+        ReportDetailsArrayLicenseWarning(Roles, Description),
+        "<br/><br/><b>PIM for Groups requirements not met</b> ",
+        $"(review in the Entra admin center under {PimReviewPath}):<br/>",
+        concat("<br/>", PimGroupDenialNotes)
+    ])
+} else := ReportDetailsArrayLicenseWarning(Roles, Description)
 
 # Save role name if there are rouge privileged roles
 PrivilegedRolesWithoutExpirationPeriod contains Role.DisplayName if {
@@ -2397,7 +2631,7 @@ tests contains {
     "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaSubscribedSku", "Get-PrivilegedRole"],
     "ActualValue": PrivilegedRolesWithoutExpirationPeriod,
-    "ReportDetails": ReportDetailsArrayLicenseWarning(PrivilegedRolesWithoutExpirationPeriod, DescriptionString),
+    "ReportDetails": PermanentActiveDetails(PrivilegedRolesWithoutExpirationPeriod, DescriptionString),
     "RequirementMet": Status
 } if {
     DescriptionString := "role(s) that contain users with permanent active assignment"

@@ -20,6 +20,13 @@
         },
         {
             "ResourceAPI":  "00000003-0000-0000-c000-000000000000",
+            "Permission":  "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+            "AppRoleID":  "cd4161cb-f098-48f8-a884-1eda9a42434c",
+            "Product":  "aad",
+            "InManifest":  false
+        },
+        {
+            "ResourceAPI":  "00000003-0000-0000-c000-000000000000",
             "Permission":  "PrivilegedEligibilitySchedule.Read.AzureADGroup",
             "AppRoleID":  "edb419d6-7edc-42a3-9345-509bfdf5d87c",
             "Product":  "aad",
@@ -98,6 +105,13 @@
                                    },
                                    {
                                        "leastPermissions":  [
+                                                                "PrivilegedAssignmentSchedule.Read.AzureADGroup"
+                                                            ],
+                                       "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
+                                       "scubaGearProduct":  "aad"
+                                   },
+                                   {
+                                       "leastPermissions":  [
                                                                 "PrivilegedEligibilitySchedule.Read.AzureADGroup"
                                                             ],
                                        "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
@@ -149,6 +163,12 @@
                        },
                        {
                            "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
+                           "APIName":  "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+                           "AppRoleID":  "cd4161cb-f098-48f8-a884-1eda9a42434c",
+                           "Product":  "aad"
+                       },
+                       {
+                           "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
                            "APIName":  "PrivilegedEligibilitySchedule.Read.AzureADGroup",
                            "AppRoleID":  "edb419d6-7edc-42a3-9345-509bfdf5d87c",
                            "Product":  "aad"
@@ -190,6 +210,6 @@
                            "Product":  "sharepoint"
                        }
                    ],
-    "Status":  "Action needed: you have missing permissions [Policy.Read.All, PrivilegedEligibilitySchedule.Read.AzureADGroup, RoleManagementPolicy.Read.AzureADGroup, Directory.Read.All, RoleManagement.Read.Directory, User.Read.All, Exchange.ManageAsApp, Sites.FullControl.All] and delegated permissions [User.Read] and missing role [Global Reader] and Power Platform not registered. See FixPermissionIssues for resolution.",
+    "Status":  "Action needed: you have missing permissions [Policy.Read.All, PrivilegedAssignmentSchedule.Read.AzureADGroup, PrivilegedEligibilitySchedule.Read.AzureADGroup, RoleManagementPolicy.Read.AzureADGroup, Directory.Read.All, RoleManagement.Read.Directory, User.Read.All, Exchange.ManageAsApp, Sites.FullControl.All] and delegated permissions [User.Read] and missing role [Global Reader] and Power Platform not registered. See FixPermissionIssues for resolution.",
     "FixPermissionIssues":  "Get-ScubaGearAppPermission -AppID 52420846-b406-49f2-96fe-5232048659f5 -M365Environment commercial -ProductNames \u0027aad\u0027, \u0027exo\u0027, \u0027sharepoint\u0027, \u0027teams\u0027, \u0027powerPlatform\u0027, \u0027securitysuite\u0027 | Set-ScubaGearAppPermission"
 }
