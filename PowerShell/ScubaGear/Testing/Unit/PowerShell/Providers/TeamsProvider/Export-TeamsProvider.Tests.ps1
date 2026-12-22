@@ -151,6 +151,7 @@ Describe -Tag 'ExportTeamsProvider' -Name 'Export-TeamsProvider M365Environment 
     It 'Rejects an unsupported environment before the provider runs' {
         { Export-TeamsProvider -M365Environment 'not-an-env' @script:ProviderParams } |
             Should -Throw -ErrorId 'ParameterArgumentValidationError*'
+            Should -Invoke -ModuleName ExportTeamsProvider Get-CommandTracker -Times 0 -Exactly
     }
 
     It 'Rejects an empty environment' {
