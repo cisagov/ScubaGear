@@ -267,12 +267,25 @@ tests contains {
 # MS.EXO.4.2v1
 #--
 
-# Loop through domain dmarc records. Parse each record's rdata for the
-# string with "p=reject;". If string does not exist, save domain name
-# in DomainsWithoutPreject array.
+# Returns the values of the tag named Tag in a DMARC record. The record
+# is a list of "tag=value" pairs separated by ";", and whitespace is
+# allowed around "=" and ";" (RFC 7489, section 6.4), so each pair is
+# split at its first "=" and both sides are trimmed.
+DmarcTagValues(Rdata, Tag) := [trim_space(substring(Field, Index + 1, -1)) |
+    some Field in split(Rdata, ";")
+    Index := indexof(Field, "=")
+    Index > 0
+    trim_space(substring(Field, 0, Index)) == Tag
+]
+
+# Loop through domain dmarc records. Parse each record's rdata into its
+# tags and check that the "p" tag is "reject". A substring test is not
+# enough: "p=reject;" also appears inside "sp=reject;", and a valid
+# "p=reject" may have no trailing ";" or whitespace around "=" or ";".
+# If no answer has p=reject, save domain name in DomainsWithoutPreject array.
 DomainsWithoutPreject contains DmarcRecord.domain if {
     some DmarcRecord in input.dmarc_records
-    ValidAnswers := [Answer | some Answer in DmarcRecord.rdata; contains(Answer, "p=reject;")]
+    ValidAnswers := [Answer | some Answer in DmarcRecord.rdata; "reject" in DmarcTagValues(Answer, "p")]
     count(ValidAnswers) == 0
 }
 

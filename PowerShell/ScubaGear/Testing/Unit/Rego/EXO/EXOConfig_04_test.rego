@@ -105,6 +105,52 @@ test_Rdata_Incorrect_V5 if {
     ReportDetailStr := "1 agency domain(s) found in violation: test.name"
     TestResult("MS.EXO.4.2v1", Output, $"{ReportDetailStr}. {DNSLink}", false) == true
 }
+
+test_Rdata_Correct_V3 if {
+    SPFRecord := json.patch(SpfRecords, [{"op": "add", "path": "rdata", "value": ["spf1 "]},
+                                        {"op": "add", "path": "domain", "value": "test.name"}])
+    DmarcRecord1 := json.patch(DmarcRecords, [{"op": "add", "path": "rdata", "value": ["v=DMARC1; p=reject"]}])
+
+    Output := exo.tests with input.spf_records as [SPFRecord]
+                        with input.dmarc_records as [DmarcRecord1]
+
+    TestResult("MS.EXO.4.2v1", Output, $"{PASS}. {DNSLink}", true) == true
+}
+
+test_Rdata_Correct_V4 if {
+    SPFRecord := json.patch(SpfRecords, [{"op": "add", "path": "rdata", "value": ["spf1 "]},
+                                        {"op": "add", "path": "domain", "value": "test.name"}])
+    DmarcRecord1 := json.patch(DmarcRecords, [{"op": "add", "path": "rdata", "value": ["v=DMARC1; p = reject ; pct=100"]}])
+
+    Output := exo.tests with input.spf_records as [SPFRecord]
+                        with input.dmarc_records as [DmarcRecord1]
+
+    TestResult("MS.EXO.4.2v1", Output, $"{PASS}. {DNSLink}", true) == true
+}
+
+test_Rdata_Incorrect_V6 if {
+    SPFRecord := json.patch(SpfRecords, [{"op": "add", "path": "rdata", "value": ["spf1 "]},
+                                        {"op": "add", "path": "domain", "value": "test.name"}])
+    DmarcRecord1 := json.patch(DmarcRecords, [{"op": "add", "path": "rdata", "value": ["v=DMARC1; p=none; sp=reject;"]}])
+
+    Output := exo.tests with input.spf_records as [SPFRecord]
+                        with input.dmarc_records as [DmarcRecord1]
+
+    ReportDetailStr := "1 agency domain(s) found in violation: test.name"
+    TestResult("MS.EXO.4.2v1", Output, $"{ReportDetailStr}. {DNSLink}", false) == true
+}
+
+test_Rdata_Incorrect_V7 if {
+    SPFRecord := json.patch(SpfRecords, [{"op": "add", "path": "rdata", "value": ["spf1 "]},
+                                        {"op": "add", "path": "domain", "value": "test.name"}])
+    DmarcRecord1 := json.patch(DmarcRecords, [{"op": "add", "path": "rdata", "value": ["v=DMARC1; p=quarantine; sp=reject;"]}])
+
+    Output := exo.tests with input.spf_records as [SPFRecord]
+                        with input.dmarc_records as [DmarcRecord1]
+
+    ReportDetailStr := "1 agency domain(s) found in violation: test.name"
+    TestResult("MS.EXO.4.2v1", Output, $"{ReportDetailStr}. {DNSLink}", false) == true
+}
 #--
 
 #
