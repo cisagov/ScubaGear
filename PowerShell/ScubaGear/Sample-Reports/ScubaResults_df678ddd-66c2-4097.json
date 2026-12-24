@@ -30,8 +30,8 @@
     "Summary": {
     "AAD":  {
                 "Manual":  3,
-                "Failures":  12,
-                "Warnings":  5,
+                "Failures":  13,
+                "Warnings":  4,
                 "Errors":  0,
                 "Passes":  14,
                 "Omits":  0,
@@ -129,6 +129,11 @@
                          "IncorrectResult":  false
                      },
     "MS.AAD.3.6v1":  {
+                         "Comment":  null,
+                         "RemediationDate":  null,
+                         "IncorrectResult":  false
+                     },
+    "MS.AAD.3.9v2":  {
                          "Comment":  null,
                          "RemediationDate":  null,
                          "IncorrectResult":  false
@@ -395,16 +400,16 @@
                                          "ResolutionDate":  null
                                      },
                                      {
-                                         "Control ID":  "MS.AAD.3.9v1",
-                                         "Requirement":  "Device code authentication SHOULD be blocked.<div class='policy-indicators'><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/PowerShell/ScubaGear/baselines/aad.md#key-terminology' target='_blank' class='indicator indicator-automated' title='Automated Check'>Automated Check</a><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/docs/configuration/configuration.md#conditional-access-policy-exclusions' target='_blank' class='indicator indicator-configurable' title='Configurable'>Configurable</a></div>",
-                                         "Result":  "Warning",
-                                         "Criticality":  "Should",
+                                         "Control ID":  "MS.AAD.3.9v2",
+                                         "Requirement":  "Device code authentication SHALL be blocked.<div class='policy-indicators'><a href='https://www.cisa.gov/news-events/directives/bod-25-01-implementation-guidance-implementing-secure-practices-cloud-services' target='_blank' class='indicator indicator-bod' title='BOD 25-01 Requirement'>BOD 25-01 Requirement</a><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/PowerShell/ScubaGear/baselines/aad.md#key-terminology' target='_blank' class='indicator indicator-automated' title='Automated Check'>Automated Check</a><a href='https://github.com/cisagov/ScubaGear/blob/v2.0.0/docs/configuration/configuration.md#conditional-access-policy-exclusions' target='_blank' class='indicator indicator-configurable' title='Configurable'>Configurable</a></div>",
+                                         "Result":  "Fail",
+                                         "Criticality":  "Shall",
                                          "Details":  "0 conditional access policy(s) found that meet(s) all requirements.   <strong>Near miss: </strong> MS.AAD.3.9v1 Device code authentication SHOULD be blocked would pass if the config file is updated to include: user exclusions, group exclusions.  Run the Start-SCuBAConfigAnalyzer cmdlet, https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file.",
                                          "OmittedEvaluationResult":  "N/A",
                                          "OmittedEvaluationDetails":  "N/A",
                                          "IncorrectResult":  "N/A",
                                          "IncorrectResultDetails":  "N/A",
-                                         "OriginalResult":  "Warning",
+                                         "OriginalResult":  "Fail",
                                          "OriginalDetails":  "0 conditional access policy(s) found that meet(s) all requirements. <br/><br/><strong>Near miss: </strong> MS.AAD.3.9v1 Device code authentication SHOULD be blocked would pass if the config file is updated to include: user exclusions, group exclusions. <a href='#caps'>View all CA policies</a>. <a href=\"https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md\" target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file.",
                                          "Comments":  [
 
