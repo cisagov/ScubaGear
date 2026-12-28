@@ -916,13 +916,17 @@ function Add-FieldListControl {
 
         # Value display
         $entryText = New-Object System.Windows.Controls.TextBlock
-        $entryText.Text = $value
+        $entryText.Text = if ($null -eq $value) { "Empty value - remove or replace" } else { $value }
         $entryText.Width = 250
         $entryText.VerticalAlignment = "Center"
 
         # Flag IDs that Graph could not resolve — object may have been deleted from the directory.
-        $isOrphaned = $syncHash.OrphanedIds -and $syncHash.OrphanedIds.ContainsKey($value)
-        if ($isOrphaned) {
+        $isOrphaned = $null -ne $value -and $syncHash.OrphanedIds -and $syncHash.OrphanedIds.ContainsKey($value)
+        if ($null -eq $value) {
+            $entryText.Tag = 'ScubaEmptyValue'
+            $entryText.Foreground = [System.Windows.Media.Brushes]::OrangeRed
+            $entryText.FontStyle = "Italic"
+        } elseif ($isOrphaned) {
             $entryText.Foreground       = [System.Windows.Media.Brushes]::OrangeRed
             $entryText.TextDecorations  = [System.Windows.TextDecorations]::Strikethrough
             $entryText.ToolTip          = "Object not found in directory - this ID may have been deleted"
@@ -1102,7 +1106,10 @@ Function New-FieldListCard {
 
     # Apply migration-pending styling if this policy was auto-migrated and not yet reviewed
     $isMigrationPending = $syncHash.MigrationPendingReview -and $syncHash.MigrationPendingReview.Contains($migrationKey)
-    if ($isMigrationPending) {
+    $hasEmptyValues = -not $OutPolicyOnly -and -not $FlipFieldValueAndPolicyId -and
+        $OutputData[$ProductName] -and $OutputData[$ProductName][$PolicyId] -and
+        @(Get-ScubaConfigNullValues -Value $OutputData[$ProductName][$PolicyId]).Count -gt 0
+    if ($isMigrationPending -or $hasEmptyValues) {
         $card.BorderBrush     = [System.Windows.Media.Brushes]::Orange
         $card.BorderThickness = "3,1,1,1"
         $card.Background      = [System.Windows.Media.SolidColorBrush]::new(
@@ -1493,13 +1500,13 @@ Function New-FieldListCard {
 
                         if ([string]::IsNullOrWhiteSpace($FieldListValue)) {
                             # Data stored directly under policy
-                            if ($OutputData[$ProductName][$PolicyId][$field.value]) {
+                            if ($null -ne $OutputData[$ProductName][$PolicyId][$field.value]) {
                                 $existingData = $OutputData[$ProductName][$PolicyId][$field.value]
                             }
                         } else {
                             # Data stored under exclusion type
                             if ($OutputData[$ProductName][$PolicyId][$FieldListValue] -and
-                                $OutputData[$ProductName][$PolicyId][$FieldListValue][$field.value]) {
+                                $null -ne $OutputData[$ProductName][$PolicyId][$FieldListValue][$field.value]) {
                                 $existingData = $OutputData[$ProductName][$PolicyId][$FieldListValue][$field.value]
                             }
                         }
@@ -1507,7 +1514,7 @@ Function New-FieldListCard {
                 }
 
                 # Pre-populate the field if data exists
-                if ($existingData) {
+                if ($null -ne $existingData) {
                     $hasPrePopulatedData = $true
 
                     if ( $field.type -eq "array" -and ($existingData -is [array] -or $existingData -is [System.Collections.IEnumerable]) ) {
@@ -1535,7 +1542,7 @@ Function New-FieldListCard {
                             # Check whether any item in this list is an orphaned ID
                             if (-not $cardHasOrphans -and $syncHash.OrphanedIds -and $syncHash.OrphanedIds.Count -gt 0) {
                                 foreach ($item in $existingData) {
-                                    if ($syncHash.OrphanedIds.ContainsKey($item)) {
+                                    if ($null -ne $item -and $syncHash.OrphanedIds.ContainsKey($item)) {
                                         $cardHasOrphans = $true
                                         break
                                     }
@@ -1676,7 +1683,7 @@ Function New-FieldListCard {
     }.GetNewClosure())
 
     # Auto-expand migration-pending cards so users are prompted to review immediately
-    if ($isMigrationPending) {
+    if ($isMigrationPending -or $hasEmptyValues) {
         $checkbox.IsChecked = $true
     }
 
@@ -1766,6 +1773,23 @@ Function New-FieldListCard {
 
         # Perform validation (required fields + regex patterns)
         $validationResults = Test-FieldValidation -detailsPanel $detailsPanel -validInputFields $validInputFields -policyId $policyId -CardName $CardName
+
+        foreach ($inputData in $validInputFields) {
+            foreach ($field in $syncHash.UIConfigs.inputTypes.$inputData.fields) {
+                if ($field.type -ne 'array') { continue }
+                $controlFieldName = ($policyId.replace('.', '_') + "_" + $CardName + "_" + $field.value)
+                $list = Find-UIListContainer -parent $detailsPanel -targetName ($controlFieldName + "_List")
+                if ($list -and @($list.Children | Where-Object {
+                    $_.Children | Where-Object { $_ -is [System.Windows.Controls.TextBlock] -and $_.Tag -eq 'ScubaEmptyValue' }
+                }).Count -gt 0) {
+                    $validationResults.FormatErrors += @{
+                        ControlName = $controlFieldName
+                        FieldType = 'array'
+                        Error = "Remove or replace the empty value in '$($field.name)' before saving."
+                    }
+                }
+            }
+        }
 
         # Check for validation errors
         $hasValidationErrors = $false
@@ -2084,6 +2108,11 @@ Function New-FieldListCard {
             $checkbox = $headerGrid.Children | Where-Object { $_.GetType().Name -eq "CheckBox" }
             $checkbox.Tag = "Saved"
             $checkbox.IsChecked = $false
+            if ($hasEmptyValues -and -not $isMigrationPending) {
+                $card.ClearValue([System.Windows.Controls.Border]::BorderBrushProperty)
+                $card.ClearValue([System.Windows.Controls.Border]::BorderThicknessProperty)
+                $card.ClearValue([System.Windows.Controls.Border]::BackgroundProperty)
+            }
 
             # Clear migration-pending state on successful save.
             # Use the pre-captured $migrationKey; fall back to a suffix scan in case of any

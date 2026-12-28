@@ -776,6 +776,15 @@ Function Invoke-RequiredFieldValidation {
     try {
         Write-DebugOutput -Message "Starting required field validation" -Source $MyInvocation.MyCommand -Level "Verbose"
 
+        $emptyValues = @(Get-ScubaConfigNullValues -Value $syncHash.ExclusionData)
+        if ($emptyValues.Count -gt 0) {
+            $validationResults.IsValid = $false
+            $validationResults.Errors += "Remove or replace the empty values in Exclusions and save each affected policy. Select the product on Main if needed: $($emptyValues.Path -join ', ')"
+            if ($syncHash.ExclusionsPolicyTab) {
+                $validationResults.TabsToNavigate += $syncHash.ExclusionsPolicyTab
+            }
+        }
+
         # Get required fields configuration
         $requiredFields = $syncHash.UIConfigs.requiredFields
 

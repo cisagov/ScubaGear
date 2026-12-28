@@ -169,6 +169,11 @@ Function New-YamlPreview {
 
     Write-DebugOutput "Starting YAML preview generation" -Source "New-YamlPreview" -Level "Debug"
 
+    $emptyValues = @(Get-ScubaConfigNullValues -Value $syncHash.ExclusionData)
+    if ($emptyValues.Count -gt 0) {
+        throw "Cannot generate YAML until empty exclusion values are removed or replaced: $($emptyValues.Path -join ', ')"
+    }
+
     $yamlPreview = @()
     $yamlPreview += $syncHash.UIConfigs.localeYamlComments.ConfigurationFile
     $yamlPreview += "`n" + ($syncHash.UIConfigs.localeYamlComments.GeneratedOn -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))

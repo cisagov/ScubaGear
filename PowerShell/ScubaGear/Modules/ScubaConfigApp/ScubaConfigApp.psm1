@@ -604,7 +604,7 @@ Function Start-SCuBAConfigApp {
             # Add event handlers for checked/unchecked
             $checkBox.Add_Checked({
                 $checkBox.IsEnabled = $false # Disable checkbox to prevent further changes during processing
-
+                try {
                 $productId = $this.Tag
 
                 # Only update the data - let the timer handle UI updates
@@ -648,13 +648,15 @@ Function Start-SCuBAConfigApp {
                         Write-DebugOutput -Message "No content container found for: $($productId)$($Policy.controlType)Content" -Source $source -Level "Verbose"
                     }
                 }
-                # Re-enable the checkbox after processing
-                $checkBox.IsEnabled = $true
+                } finally {
+                    $checkBox.IsEnabled = $true
+                }
 
             }.GetNewClosure())
 
             $checkBox.Add_Unchecked({
                 $checkBox.IsEnabled = $false # Disable checkbox to prevent further changes during processing
+                try {
                 $productId = $this.Tag
 
                 # Check minimum selection requirement
@@ -702,8 +704,9 @@ Function Start-SCuBAConfigApp {
                         Write-DebugOutput -Message "No content container found for: $($productId)$($Policy.controlType)Content" -Source $source -Level "Verbose"
                     }
                 }
-                # Re-enable the checkbox after processing
-                $checkBox.IsEnabled = $true
+                } finally {
+                    $checkBox.IsEnabled = $true
+                }
             }.GetNewClosure())
 
         }

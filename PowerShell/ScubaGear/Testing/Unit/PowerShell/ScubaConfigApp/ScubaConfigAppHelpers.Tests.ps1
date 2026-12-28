@@ -1,4 +1,171 @@
-﻿Describe -tag "Helpers" -name 'ScubaConfigApp Helper Modules Validation' {
+﻿Describe -Tag 'NullImport' -Name 'Imported empty values' {
+    BeforeAll {
+        $appPath = Join-Path $PSScriptRoot '..\..\..\..\Modules\ScubaConfigApp'
+        Import-Module (Join-Path $appPath 'ScubaConfigAppHelpers\ScubaConfigAppImportHelper.psm1') -Force
+        Import-Module (Join-Path $appPath 'ScubaConfigAppHelpers\ScubaConfigAppDynamicCardHelper.psm1') -Force
+        Import-Module (Join-Path $appPath 'ScubaConfigAppHelpers\ScubaConfigAppCommonUIHelper.psm1') -Force
+        Import-Module (Join-Path $appPath 'ScubaConfigAppHelpers\ScubaConfigAppYamlPreviewHelper.psm1') -Force
+        Import-Module powershell-yaml
+        Add-Type -AssemblyName PresentationFramework
+        $uiConfig = Get-Content (Join-Path $appPath 'ScubaConfigApp_Control_en-US.json') -Raw | ConvertFrom-Json
+    }
+
+    BeforeEach {
+        $global:syncHash = @{
+            UIConfigs = $uiConfig
+            Baselines = @{ SecuritySuite = @([pscustomobject]@{
+                id = 'MS.SECURITYSUITE.2.1v1'
+                exclusionField = 'SensitiveUsers'
+            }) }
+            OrphanedIds = @{}
+            IdDisplayNameCache = @{}
+        }
+    }
+
+    AfterAll {
+        Remove-Variable syncHash -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It 'finds and accepts an empty item in an editable policy list' {
+        $config = @'
+SecuritySuite:
+  MS.SECURITYSUITE.2.1v1:
+    SensitiveUsers:
+      - person@example.com
+      -
+'@ | ConvertFrom-Yaml
+        $empty = @(Get-ScubaConfigNullValues -Value $config)
+        $empty.Count | Should -Be 1
+        $empty[0].Path | Should -Be 'SecuritySuite.MS.SECURITYSUITE.2.1v1.SensitiveUsers[1]'
+        { Test-ScubaConfigNullImport -Config $config } | Should -Not -Throw
+    }
+
+    It 'rejects null values that cannot be reviewed in a policy list' {
+        { Test-ScubaConfigNullImport -Config @{ OrgName = $null } } |
+            Should -Throw "*OrgName*cannot be reviewed*"
+    }
+
+    It 'shows null-only lists as removable review placeholders' {
+        $panel = New-Object System.Windows.Controls.StackPanel
+        Add-FieldListControl -FieldPanel $panel -ExistingValues @($null)
+        $panel.Children.Count | Should -Be 1
+        $panel.Children[0].Children[0].Tag | Should -Be 'ScubaEmptyValue'
+        $panel.Children[0].Children[0].Text | Should -Match 'Empty value'
+    }
+
+    It 'opens the affected policy card for a null-only list' {
+        function global:Write-DebugOutput { param($Message, $Source, $Level) }
+        try {
+            $xamlPath = Join-Path $appPath 'ScubaConfigAppResources\ScubaConfigAppUI.xaml'
+            [string]$xaml = (Get-Content $xamlPath -ReadCount 0) -replace 'mc:Ignorable="d"','' -replace 'x:N','N' -replace '^<Win.*','<Window' -replace 'Click=".*','/>'
+            [xml]$xml = $xaml
+            $syncHash.Window = [Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xml))
+            $data = @{ SecuritySuite = @{ 'MS.SECURITYSUITE.2.1v1' = @{ SensitiveUsers = @($null) } } }
+            $card = New-FieldListCard -CardName Exclusion -PolicyId 'MS.SECURITYSUITE.2.1v1' `
+                -ProductName SecuritySuite -PolicyName 'Test policy' -FieldList SensitiveUsers -OutputData $data
+            $card.BorderBrush | Should -Be ([System.Windows.Media.Brushes]::Orange)
+            $list = Find-UIListContainer -parent $card.Child -targetName 'MS_SECURITYSUITE_2_1v1_Exclusion_SensitiveUsers_List'
+            $list.Children.Count | Should -Be 1
+            $list.Children[0].Children[0].Tag | Should -Be 'ScubaEmptyValue'
+        } finally {
+            Remove-Item function:\global:Write-DebugOutput
+        }
+    }
+
+    It 'blocks YAML generation until the imported item is resolved' {
+        $syncHash.ExclusionData = @{ SecuritySuite = @{ 'MS.SECURITYSUITE.2.1v1' = @{
+            SensitiveUsers = @('person@example.com', $null)
+        } } }
+        function global:Write-DebugOutput { param($Message, $Source, $Level) }
+        try {
+            { New-YamlPreview } | Should -Throw '*empty exclusion values*'
+        } finally {
+            Remove-Item function:\global:Write-DebugOutput
+        }
+    }
+
+    It 'reports the affected policy when preview validation runs' {
+        function global:Write-DebugOutput { param($Message, $Source, $Level) }
+        try {
+            $syncHash.UIConfigs.requiredFields = [pscustomobject]@{}
+            $syncHash.GeneralSettingsData = @{ ProductNames = @('securitysuite') }
+            $syncHash.ExclusionsPolicyTab = New-Object System.Windows.Controls.TabItem
+            $syncHash.ExclusionData = @{ SecuritySuite = @{ 'MS.SECURITYSUITE.2.1v1' = @{
+                SensitiveUsers = @($null)
+            } } }
+            $result = Invoke-RequiredFieldValidation
+            $result.IsValid | Should -BeFalse
+            ($result.Errors -join ' ') | Should -Match 'MS.SECURITYSUITE.2.1v1.SensitiveUsers'
+            $result.TabsToNavigate | Should -Contain $syncHash.ExclusionsPolicyTab
+        } finally {
+            Remove-Item function:\global:Write-DebugOutput
+        }
+    }
+
+    It 'requires removing the placeholder before saving and preserves valid items' {
+        function global:Write-DebugOutput { param($Message, $Source, $Level) }
+        function global:Save-AutoSavePolicy { param($CardName, $PolicyId, $ProductName, $FlipFieldValueAndPolicyId) }
+        try {
+            $xamlPath = Join-Path $appPath 'ScubaConfigAppResources\ScubaConfigAppUI.xaml'
+            [string]$xaml = (Get-Content $xamlPath -ReadCount 0) -replace 'mc:Ignorable="d"','' -replace 'x:N','N' -replace '^<Win.*','<Window' -replace 'Click=".*','/>'
+            [xml]$xml = $xaml
+            $syncHash.Window = [Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xml))
+            $syncHash.PreviewTab = New-Object System.Windows.Controls.TabItem
+            $syncHash.ShowMessageBox = { param($Message, $Title, $Buttons, $Icon) $global:lastScubaMessage = $Message }
+            $data = @{ SecuritySuite = @{ 'MS.SECURITYSUITE.2.1v1' = @{
+                SensitiveUsers = @('Test Person;person@example.com', $null)
+            } } }
+            $card = New-FieldListCard -CardName Exclusion -PolicyId 'MS.SECURITYSUITE.2.1v1' `
+                -ProductName SecuritySuite -PolicyName 'Test policy' -FieldList SensitiveUsers -OutputData $data
+            $list = Find-UIListContainer -parent $card.Child -targetName 'MS_SECURITYSUITE_2_1v1_Exclusion_SensitiveUsers_List'
+            $save = Find-UIControlByName -parent $card.Child -targetName 'MS_SECURITYSUITE_2_1v1_Exclusion_SaveButton'
+            $save.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
+            $global:lastScubaMessage | Should -Match 'empty value'
+            @(Get-ScubaConfigNullValues -Value $data).Count | Should -Be 1
+
+            $list.Children[1].Children[1].RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
+            $save.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
+            @(Get-ScubaConfigNullValues -Value $data).Count | Should -Be 0
+            $data.SecuritySuite.'MS.SECURITYSUITE.2.1v1'.SensitiveUsers | Should -Be 'Test Person;person@example.com'
+        } finally {
+            Remove-Item function:\global:Write-DebugOutput
+            Remove-Item function:\global:Save-AutoSavePolicy
+            Remove-Variable lastScubaMessage -Scope Global -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 're-enables a product checkbox if card creation fails' {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $appPath 'ScubaConfigApp.psm1'), [ref]$tokens, [ref]$parseErrors)
+        $call = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+                $node.Member.Value -eq 'Add_Checked' -and $node.Expression.Extent.Text -eq '$checkBox'
+        }, $true)
+        $body = $call.Arguments[0].Expression.ScriptBlock.Extent.Text
+        $handler = [scriptblock]::Create($body.Substring(1, $body.Length - 2))
+        function global:Write-DebugOutput { param($Message, $Source, $Level) }
+        function global:New-ProductPolicyCards { throw 'Simulated card error' }
+        try {
+            $checkBox = [pscustomobject]@{ IsEnabled = $true; Tag = 'SecuritySuite' }
+            $this = $checkBox
+            $source = 'test'
+            $syncHash.GeneralSettingsData = @{ ProductNames = @('aad') }
+            $syncHash.UIConfigs.baselineControls = @(@{ controlType = 'Exclusions' })
+            $syncHash.SecuritySuiteExclusionsTab = [pscustomobject]@{ IsEnabled = $false }
+            $syncHash.SecuritySuiteExclusionsContent = [pscustomobject]@{}
+            { & $handler } | Should -Throw '*Simulated card error*'
+            $checkBox.IsEnabled | Should -BeTrue
+        } finally {
+            Remove-Item function:\global:Write-DebugOutput
+            Remove-Item function:\global:New-ProductPolicyCards
+        }
+    }
+}
+
+Describe -tag "Helpers" -name 'ScubaConfigApp Helper Modules Validation' {
     BeforeAll {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'helpersPath')]
         $helpersPath = "$PSScriptRoot\..\..\..\..\Modules\ScubaConfigApp\ScubaConfigAppHelpers"

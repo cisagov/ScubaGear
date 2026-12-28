@@ -207,6 +207,64 @@
     }
 }
 
+function Get-ScubaConfigNullValues {
+    param(
+        [AllowNull()]$Value,
+        [string]$Path = '',
+        [object[]]$Segments = @()
+    )
+
+    if ($null -eq $Value) {
+        [pscustomobject]@{ Path = $Path; Segments = $Segments }
+    } elseif ($Value -is [System.Collections.IDictionary]) {
+        foreach ($key in $Value.Keys) {
+            $childPath = if ($Path) { "$Path.$key" } else { "$key" }
+            Get-ScubaConfigNullValues -Value $Value[$key] -Path $childPath -Segments ($Segments + $key)
+        }
+    } elseif ($Value -is [System.Collections.IList]) {
+        for ($i = 0; $i -lt $Value.Count; $i++) {
+            Get-ScubaConfigNullValues -Value $Value[$i] -Path "$Path[$i]" -Segments ($Segments + $i)
+        }
+    }
+}
+
+function Test-ScubaConfigNullImport {
+    param([Parameter(Mandatory)]$Config)
+
+    foreach ($entry in @(Get-ScubaConfigNullValues -Value $Config)) {
+        $parts = $entry.Segments
+        $supported = $false
+        if ($parts.Count -in @(4, 5) -and $parts[-1] -is [int]) {
+            $product = $syncHash.UIConfigs.products | Where-Object { $_.id -eq $parts[0] } | Select-Object -First 1
+            $policy = if ($product) {
+                $syncHash.Baselines.($product.id) | Where-Object { $_.id -eq $parts[1] } | Select-Object -First 1
+            }
+            if ($policy -and $policy.exclusionField -ne 'none') {
+                foreach ($inputName in @($policy.exclusionField)) {
+                    $definition = $syncHash.UIConfigs.inputTypes.$inputName
+                    if (-not $definition) { continue }
+                    $expectedPrefix = if ($definition.value) {
+                        @($product.id, $policy.id, $definition.value)
+                    } else {
+                        @($product.id, $policy.id)
+                    }
+                    foreach ($field in $definition.fields) {
+                        $expected = $expectedPrefix + $field.value
+                        if ($field.type -eq 'array' -and $expected.Count -eq ($parts.Count - 1) -and
+                            -not (Compare-Object $expected $parts[0..($parts.Count - 2)] -SyncWindow 0)) {
+                            $supported = $true
+                            break
+                        }
+                    }
+                }
+            }
+        }
+        if (-not $supported) {
+            throw "The configuration contains an empty value at '$($entry.Path)' that cannot be reviewed in the editor. Correct the YAML and import it again."
+        }
+    }
+}
+
 Function Invoke-YamlImportWithProgress {
     <#
     .SYNOPSIS
@@ -243,6 +301,9 @@ Function Invoke-YamlImportWithProgress {
         $progress.UpdateMessage.Invoke("Parsing YAML content...", "Converting to data structures")
         Start-Sleep -Milliseconds 200
 
+        $yamlHash = $yamlContent | ConvertFrom-Yaml
+        Test-ScubaConfigNullImport -Config $yamlHash
+
         # Pre-process: extract GUID display names from inline YAML comments (e.g. "- guid #DisplayName")
         # ConvertFrom-Yaml strips comments, so we harvest them from raw text before parsing.
         if ($syncHash.IdDisplayNameCache) { $syncHash.IdDisplayNameCache.Clear() }
@@ -252,8 +313,6 @@ Function Invoke-YamlImportWithProgress {
                 $syncHash.IdDisplayNameCache[$matches[1]] = $matches[2].Trim()
             }
         }
-
-        $yamlHash = $yamlContent | ConvertFrom-Yaml
 
         # Step 2.5: If Graph is connected, resolve any IDs not already covered by inline comments.
         # Which YAML field names contain raw object IDs is determined entirely by the graphQueries
