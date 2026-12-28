@@ -1,3 +1,5 @@
+Import-Module -Name $PSScriptRoot/../Utility/ScubaLogging.psm1 -Function Write-ScubaLog
+
 function Invoke-Rego {
     <#
     .Description
@@ -76,6 +78,69 @@ function Invoke-Rego {
     $RegoOutput
 }
 
+function Format-WindowsProcessArgument {
+    <#
+    .SYNOPSIS
+    Quote one process argument using CommandLineToArgvW rules.
+    .DESCRIPTION
+    Backslashes are literal unless they precede a quote. Backslashes that
+    precede a quote, or the end of a quoted argument, are doubled, and each
+    quote is escaped as \". Arguments with no whitespace or quotes are left
+    unquoted, including those with a trailing backslash.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Argument
+    )
+
+    if ($Argument.Length -gt 0 -and $Argument -notmatch '[\s"]') {
+        return $Argument
+    }
+
+    $Builder = [System.Text.StringBuilder]::new()
+    $Backslash = [char]'\'
+    $Quote = [char]'"'
+    [void]$Builder.Append($Quote)
+
+    $Index = 0
+    while ($Index -lt $Argument.Length) {
+        if ($Argument[$Index] -eq $Backslash) {
+            $BackslashCount = 0
+            while ($Index -lt $Argument.Length -and $Argument[$Index] -eq $Backslash) {
+                $BackslashCount++
+                $Index++
+            }
+
+            if ($Index -ge $Argument.Length) {
+                # A trailing backslash would escape the closing quote. Double it.
+                [void]$Builder.Append($Backslash, ($BackslashCount * 2))
+            }
+            elseif ($Argument[$Index] -eq $Quote) {
+                # Double the backslashes that precede the quote, then escape the quote.
+                [void]$Builder.Append($Backslash, (($BackslashCount * 2) + 1))
+                [void]$Builder.Append($Quote)
+                $Index++
+            }
+            else {
+                [void]$Builder.Append($Backslash, $BackslashCount)
+            }
+        }
+        elseif ($Argument[$Index] -eq $Quote) {
+            [void]$Builder.Append($Backslash)
+            [void]$Builder.Append($Quote)
+            $Index++
+        }
+        else {
+            [void]$Builder.Append($Argument[$Index])
+            $Index++
+        }
+    }
+
+    [void]$Builder.Append($Quote)
+    return $Builder.ToString()
+}
+
 function Invoke-ExternalCmd{
     param(
         [Parameter(Mandatory=$true)]
@@ -86,70 +151,97 @@ function Invoke-ExternalCmd{
     )
 
     $ProcessStartInfo = [System.Diagnostics.ProcessStartInfo]::new()
-    $ProcessStartInfo.FileName = $LiteralPath
     $ProcessStartInfo.UseShellExecute = $false
     $ProcessStartInfo.RedirectStandardOutput = $true
     $ProcessStartInfo.RedirectStandardError = $true
     $ProcessStartInfo.CreateNoWindow = $true
 
     $EscapedArgs = foreach ($Arg in $PassThruArgs) {
-        $ArgText = [string]$Arg
-        if ($ArgText -match '[\s"]') {
-            '"' + ($ArgText -replace '"', '\\"') + '"'
-        }
-        else {
-            $ArgText
-        }
+        Format-WindowsProcessArgument -Argument ([string]$Arg)
     }
     $ProcessStartInfo.Arguments = ($EscapedArgs -join ' ')
 
+    $ExecutablePath = (Resolve-Path -LiteralPath $LiteralPath -ErrorAction Stop).Path
+    $ProcessStartInfo.FileName = $ExecutablePath
+    Write-ScubaLog -Message "$ExecutablePath $($ProcessStartInfo.Arguments)" -Level "Info" -Source "Invoke-ExternalCmd"
+
     $Process = [System.Diagnostics.Process]::new()
-    $Process.StartInfo = $ProcessStartInfo
     try {
-        $ProcessStarted = $Process.Start()
-        if (-not $ProcessStarted) {
-            throw "Failed to start process '$LiteralPath'. The process returned false on Start()."
+        $Process.StartInfo = $ProcessStartInfo
+        try {
+            if (-not $Process.Start()) {
+                throw 'The process returned false on Start().'
+            }
         }
-    }
-    catch {
-        throw "Failed to start process '$LiteralPath': $($_.Exception.Message)"
-    }
-
-    # Read streams asynchronously to avoid deadlocks
-    $stdOutTask = $Process.StandardOutput.ReadToEndAsync()
-    $stdErrTask = $Process.StandardError.ReadToEndAsync()
-
-    $Process.WaitForExit()
-
-    $StdOut = ""
-    $StdErr = ""
-
-    try {
-        $StdOut = $stdOutTask.Result
-    }
-    catch {
-        Write-Verbose "Failed to read StandardOutput: $($_.Exception.Message)"
-    }
-
-    try {
-        $StdErr = $stdErrTask.Result
-    }
-    catch {
-        Write-Verbose "Failed to read StandardError: $($_.Exception.Message)"
-    }
-
-    if ($Process.ExitCode -ne 0) {
-        if ([string]::IsNullOrWhiteSpace($StdErr)) {
-            $StdErr = "Unknown error from external command."
+        catch {
+            $Message = "Failed to start process '$ExecutablePath': $($_.Exception.Message)"
+            throw $Message
         }
-        throw "Program '$LiteralPath' failed with exit code $($Process.ExitCode): $StdErr"
-    }
 
-    if (-not [string]::IsNullOrWhiteSpace($StdErr)) {
-        Write-Verbose "External command stderr: $StdErr"
-    }
+        # Start both reads before waiting to avoid deadlocks on full output buffers.
+        # Attempt both streams even if starting or completing one read fails.
+        $StreamErrors = @()
+        $ReadTasks = @{}
+        $Output = @{ StandardOutput = ''; StandardError = '' }
+        foreach ($Stream in @('StandardOutput', 'StandardError')) {
+            try {
+                $ReadTasks[$Stream] = $Process.$Stream.ReadToEndAsync()
+            }
+            catch {
+                $StreamErrors += "Failed to read ${Stream}: $($_.Exception.Message)"
+            }
+        }
 
-    return $StdOut
+        foreach ($Stream in @('StandardOutput', 'StandardError')) {
+            if ($ReadTasks.ContainsKey($Stream)) {
+                try {
+                    $Output[$Stream] = $ReadTasks[$Stream].GetAwaiter().GetResult()
+                }
+                catch {
+                    $StreamErrors += "Failed to read ${Stream}: $($_.Exception.Message)"
+                }
+            }
+        }
+
+        $Process.WaitForExit()
+        $StdOut = $Output.StandardOutput
+        $StdErr = $Output.StandardError
+
+        # If the process exited with a non-zero exit code or if there were any errors reading the streams, throw an exception.
+        if ($Process.ExitCode -ne 0 -or $StreamErrors.Count -gt 0) {
+            $Message = if ($Process.ExitCode -ne 0) {
+                "Program '$ExecutablePath' failed with exit code $($Process.ExitCode)."
+            }
+            else {
+                "Failed to capture output from program '$ExecutablePath' (exit code 0)."
+            }
+            if ($StreamErrors.Count -gt 0) {
+                $Message += "`n" + ($StreamErrors -join "`n")
+            }
+            if (-not [string]::IsNullOrWhiteSpace($StdErr)) {
+                $Message += "`nStandard error:`n$StdErr"
+            }
+            if (-not [string]::IsNullOrWhiteSpace($StdOut)) {
+                $Message += "`nStandard output:`n$StdOut"
+            }
+            if ($StreamErrors.Count -eq 0 -and [string]::IsNullOrWhiteSpace($StdErr) -and
+                [string]::IsNullOrWhiteSpace($StdOut)) {
+                $Message += "`nNo output was captured from either stream."
+            }
+            throw $Message
+        }
+
+        # A successful run can still write diagnostics to stderr. Keep stdout as the
+        # return value and record stderr at debug level so it is accessible.
+        if (-not [string]::IsNullOrWhiteSpace($StdErr)) {
+            Write-ScubaLog -Message "External command stderr: $StdErr" -Level "Debug" -Source "Invoke-ExternalCmd"
+        }
+
+        return $StdOut
+    }
+    finally {
+        $Process.Dispose()
+    }
 }
 
 Export-ModuleMember -Function @(

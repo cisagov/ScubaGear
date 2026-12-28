@@ -16,6 +16,9 @@ function Export-AADProvider {
     .PARAMETER M365Environment
         The M365 environment to run against (for example commercial, gcc, gcchigh, or dod).
         It selects the Graph endpoints used when retrieving the tenant configuration.
+    .PARAMETER ExemptGroupIds
+        The object IDs of the groups exempted from MS.AAD.2.1v2 in the configuration file. Their members are read so
+        MS.AAD.2.5v1 can tell whether the members are targeted by an MFA policy even when no risk policy references the group.
     .FUNCTIONALITY
         Internal
     #>
@@ -25,7 +28,10 @@ function Export-AADProvider {
         [ValidateNotNullOrEmpty()]
         [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
         [string]
-        $M365Environment
+        $M365Environment,
+
+        [string[]]
+        $ExemptGroupIds = @()
     )
 
     Import-Module $PSScriptRoot/ProviderHelpers/CommandTracker.psm1
@@ -44,11 +50,14 @@ function Export-AADProvider {
     $CapTableData = $CapHelper.ExportCapPolicies($AllPolicies) # Used in generating the CAP html in the report
 
     # MS.AAD.2.3v2 and MS.AAD.2.4v1 compare the users and groups excluded from one sign-in risk policy with the ones targeted by the other.
+    # MS.AAD.2.5v1 compares the users and groups exempted from MS.AAD.2.1v2 with the ones targeted by the user risk MFA policy.
     # Group members are exported for the groups in those policies so a user is matched when they are targeted through a group.
+    # Groups exempted from MS.AAD.2.1v2 in the config file are read too, because no risk policy has to reference them.
     # Only the groups that were read are exported, a group that is missing could not be read.
     Import-Module $PSScriptRoot/ProviderHelpers/AADGroupMembershipHelper.psm1
     $GroupMembership = @{}
-    foreach ($Group in @($Tracker.TryCommand("Get-SignInRiskGroupMembers", @{"Policies"=$AllPolicies; "M365Environment"=$M365Environment}))) {
+    $GroupMembershipParams = @{"Policies"=$AllPolicies; "M365Environment"=$M365Environment; "AdditionalGroupIds"=@($ExemptGroupIds)}
+    foreach ($Group in @($Tracker.TryCommand("Get-RiskPolicyGroupMembers", $GroupMembershipParams))) {
         if ($Group.Resolved) {
             $GroupMembership[$Group.Id] = @($Group.MemberIds)
         }
@@ -95,6 +104,15 @@ function Export-AADProvider {
         Write-Warning "Error retrieving user count, invalid data received: $($UserCount | ConvertTo-Json)"
         $UserCount = -1
     }
+
+    # The user risk and sign-in risk policies only evaluate users assigned a Microsoft Entra ID P2 license. Count the
+    # enabled member users and how many hold P2 so the Rego can warn when the license does not cover everyone.
+    # A count of -1 means it could not be read and the Rego skips the warning.
+    $P2Coverage = @($Tracker.TryCommand("Get-P2LicenseCoverage", @{"SubscribedSku"=$SubscribedSku}))[0]
+    if ($null -eq $P2Coverage) {
+        $P2Coverage = [PSCustomObject]@{ EnabledMemberUsers = -1; P2LicensedEnabledMemberUsers = -1; P2SkuCount = -1 }
+    }
+    $P2CoverageJson = ConvertTo-Json -InputObject $P2Coverage -Depth 2
 
     # Provides data for policies such as user consent and guest user access.
     $AuthZPolicies = ConvertTo-Json @($Tracker.TryCommand("Get-MgBetaPolicyAuthorizationPolicy", @{"M365Environment"=$M365Environment; "GraphDirect"=$true}))
@@ -350,6 +368,7 @@ function Export-AADProvider {
     "license_information": $LicenseInfo,
     "license_state": $LicenseState,
     "total_user_count": $UserCount,
+    "p2_license_coverage": $P2CoverageJson,
     "risky_applications": $AggregateRiskyApps,
     "risky_third_party_service_principals": $RiskyThirdPartySPs,
     "severity_score_weights": $SeverityScoreWeights,

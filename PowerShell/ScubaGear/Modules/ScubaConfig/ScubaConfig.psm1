@@ -124,6 +124,9 @@ class ScubaConfig {
                 throw "Unknown default configuration key: $Name. Property '$ConfigKey' not found in defaults section."
             }
         }
+        elseif ($Name -eq 'PowerBISecurityGroupName') {
+            return [ScubaConfig]::_ConfigDefaults.defaults.PowerBISecurityGroupName
+        }
         else {
             # If no mapping found, throw error
             throw "Unknown default configuration key: $Name. Available keys: $((Get-Member -InputObject [ScubaConfig]::_ConfigDefaults -MemberType NoteProperty).Name -join ', ')"

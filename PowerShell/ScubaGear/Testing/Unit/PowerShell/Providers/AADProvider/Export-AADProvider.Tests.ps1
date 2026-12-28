@@ -170,8 +170,12 @@ InModuleScope -ModuleName ExportAADProvider {
                         return [pscustomobject]@{}
                     })
 
-                    $this.AddMockCommand("Get-SignInRiskGroupMembers", {
+                    $this.AddMockCommand("Get-RiskPolicyGroupMembers", {
                         return @()
+                    })
+
+                    $this.AddMockCommand("Get-P2LicenseCoverage", {
+                        return [pscustomobject]@{ EnabledMemberUsers = 28; P2LicensedEnabledMemberUsers = 12; P2SkuCount = 1 }
                     })
 
                     $this.AddMockCommand("Get-MgBetaPolicyDefaultAppManagementPolicy", {
@@ -278,6 +282,31 @@ InModuleScope -ModuleName ExportAADProvider {
             $Json | Should -Match '"app_management_policies":'
         }
 
+        It "exports the P2 license coverage" {
+            $Json = Export-AADProvider
+            $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+            $ParsedJson.p2_license_coverage.EnabledMemberUsers | Should -Be 28
+            $ParsedJson.p2_license_coverage.P2LicensedEnabledMemberUsers | Should -Be 12
+        }
+
+        It "exports -1 for the P2 license coverage when it could not be read" {
+            $MockCommandTracker.AddMockCommand("Get-P2LicenseCoverage", { throw "Graph failed" })
+
+            try {
+                $Json = Export-AADProvider -WarningAction SilentlyContinue
+                $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
+
+                $ParsedJson.p2_license_coverage.EnabledMemberUsers | Should -Be -1
+                $ParsedJson.p2_license_coverage.P2LicensedEnabledMemberUsers | Should -Be -1
+            }
+            finally {
+                $MockCommandTracker.AddMockCommand("Get-P2LicenseCoverage", {
+                    return [pscustomobject]@{ EnabledMemberUsers = 28; P2LicensedEnabledMemberUsers = 12; P2SkuCount = 1 }
+                })
+            }
+        }
+
         It "exports group_members as an empty object when no group membership is read" {
             $Json = Export-AADProvider
             $ParsedJson = ConvertFrom-Json -InputObject "{$($Json.TrimEnd(','))}"
@@ -287,7 +316,7 @@ InModuleScope -ModuleName ExportAADProvider {
         }
 
         It "exports the members of the groups that were read and omits the groups that were not" {
-            $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", {
+            $MockCommandTracker.AddMockCommand("Get-RiskPolicyGroupMembers", {
                 return @(
                     [pscustomobject]@{ Id = "group-one"; Resolved = $true; MemberIds = @("user-one", "user-two") },
                     [pscustomobject]@{ Id = "group-single"; Resolved = $true; MemberIds = @("user-three") },
@@ -308,7 +337,7 @@ InModuleScope -ModuleName ExportAADProvider {
                 $GroupMembers.PSObject.Properties.Name | Should -Not -Contain "group-unread"
             }
             finally {
-                $MockCommandTracker.AddMockCommand("Get-SignInRiskGroupMembers", { return @() })
+                $MockCommandTracker.AddMockCommand("Get-RiskPolicyGroupMembers", { return @() })
             }
         }
     }

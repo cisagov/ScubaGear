@@ -62,7 +62,7 @@ InModuleScope AADGroupMembershipHelper {
         }
     }
 
-    Describe -Tag 'AADGroupMembershipHelper' -Name 'Get-SignInRiskGroupMembers' {
+    Describe -Tag 'AADGroupMembershipHelper' -Name 'Get-RiskPolicyGroupMembers' {
         BeforeAll {
             $script:GroupData = @{}
             Mock Invoke-GraphDirectly {
@@ -75,28 +75,29 @@ InModuleScope AADGroupMembershipHelper {
             Mock Write-Warning {} -ModuleName AADGroupMembershipHelper
 
             function New-Policy {
-                param ($State = "enabled", $SignInRisk = @("high", "medium"), $IncludeGroups = @(), $ExcludeGroups = @())
+                param ($State = "enabled", $SignInRisk = @("high", "medium"), $UserRisk = @(), $IncludeGroups = @(), $ExcludeGroups = @())
                 [PSCustomObject]@{
                     State      = $State
                     Conditions = [PSCustomObject]@{
                         SignInRiskLevels = $SignInRisk
+                        UserRiskLevels   = $UserRisk
                         Users            = [PSCustomObject]@{ IncludeGroups = $IncludeGroups; ExcludeGroups = $ExcludeGroups }
                     }
                 }
             }
         }
 
-        It 'reads the included and excluded groups of enabled sign-in risk policies once' {
+        It 'reads the included and excluded groups of enabled sign-in risk and user risk policies once' {
             $script:GroupData = @{
                 "g1" = @([PSCustomObject]@{ Id = "u1"; "@odata.type" = "#microsoft.graph.user" })
                 "g2" = @([PSCustomObject]@{ Id = "u2"; "@odata.type" = "#microsoft.graph.user" })
             }
             $Policies = @(
                 (New-Policy -ExcludeGroups @("g1")),
-                (New-Policy -IncludeGroups @("g1", "g2"))
+                (New-Policy -SignInRisk @() -UserRisk @("high", "medium") -IncludeGroups @("g1", "g2"))
             )
 
-            $Result = @(Get-SignInRiskGroupMembers -Policies $Policies -M365Environment "commercial")
+            $Result = @(Get-RiskPolicyGroupMembers -Policies $Policies -M365Environment "commercial")
 
             $Result.Count | Should -Be 2
             ($Result | Where-Object Id -eq "g1").MemberIds | Should -Be @("u1")
@@ -104,15 +105,16 @@ InModuleScope AADGroupMembershipHelper {
             $Result.Resolved | Should -Not -Contain $false
         }
 
-        It 'ignores policies that are not enabled or have no sign-in risk condition' {
+        It 'ignores policies that are not enabled or have no risk condition' {
             $script:GroupData = @{ "g1" = @() }
             $Policies = @(
                 (New-Policy -State "disabled" -ExcludeGroups @("g1")),
                 (New-Policy -State "enabledForReportingButNotEnforced" -ExcludeGroups @("g1")),
-                (New-Policy -SignInRisk @() -ExcludeGroups @("g1"))
+                (New-Policy -SignInRisk @() -ExcludeGroups @("g1")),
+                (New-Policy -SignInRisk $null -UserRisk $null -ExcludeGroups @("g1"))
             )
 
-            $Result = @(Get-SignInRiskGroupMembers -Policies $Policies -M365Environment "commercial")
+            $Result = @(Get-RiskPolicyGroupMembers -Policies $Policies -M365Environment "commercial")
             $Result.Count | Should -Be 0
         }
 
@@ -120,7 +122,7 @@ InModuleScope AADGroupMembershipHelper {
             $script:GroupData = @{ "g2" = @([PSCustomObject]@{ Id = "u2"; "@odata.type" = "#microsoft.graph.user" }) }
             $Policies = @(New-Policy -ExcludeGroups @("g1", "g2"))
 
-            $Result = @(Get-SignInRiskGroupMembers -Policies $Policies -M365Environment "commercial")
+            $Result = @(Get-RiskPolicyGroupMembers -Policies $Policies -M365Environment "commercial")
 
             $Result.Count | Should -Be 2
             ($Result | Where-Object Id -eq "g1").Resolved | Should -BeFalse
@@ -129,8 +131,30 @@ InModuleScope AADGroupMembershipHelper {
             Should -Invoke -CommandName Write-Warning -Times 1 -ModuleName AADGroupMembershipHelper
         }
 
+        It 'reads the additional groups even when no risk policy references them' {
+            $script:GroupData = @{
+                "g1" = @([PSCustomObject]@{ Id = "u1"; "@odata.type" = "#microsoft.graph.user" })
+                "g3" = @([PSCustomObject]@{ Id = "u3"; "@odata.type" = "#microsoft.graph.user" })
+            }
+            $Policies = @(New-Policy -ExcludeGroups @("g1"))
+
+            $Result = @(Get-RiskPolicyGroupMembers -Policies $Policies -M365Environment "commercial" -AdditionalGroupIds @("g1", "g3"))
+
+            $Result.Count | Should -Be 2
+            ($Result | Where-Object Id -eq "g3").MemberIds | Should -Be @("u3")
+        }
+
+        It 'returns an additional group that cannot be read as not resolved' {
+            $script:GroupData = @{}
+
+            $Result = @(Get-RiskPolicyGroupMembers -Policies @() -M365Environment "commercial" -AdditionalGroupIds @("g9"))
+
+            $Result.Count | Should -Be 1
+            $Result[0].Resolved | Should -BeFalse
+        }
+
         It 'returns nothing when no policies are provided' {
-            $Result = @(Get-SignInRiskGroupMembers -Policies @() -M365Environment "commercial")
+            $Result = @(Get-RiskPolicyGroupMembers -Policies @() -M365Environment "commercial")
             $Result.Count | Should -Be 0
         }
     }

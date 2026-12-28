@@ -134,9 +134,9 @@ tests contains {
     "ReportDetails": ReportDetailsBoolean(PolicySetToAllEnvExists),
     "RequirementMet": PolicySetToAllEnvExists
 } if {
+    PolicySetToAllEnvExists
     some DLPPolicies in input.dlp_policies
     Count(DLPPolicies.value) > 0
-    PolicySetToAllEnvExists
 }
 
 # Note: there is only one default environment per tenant and it cannot be deleted or backed up
@@ -250,9 +250,9 @@ tests contains {
     "ReportDetails": ReportDetailsBoolean(PolicySetToAllEnvExists),
     "RequirementMet": PolicySetToAllEnvExists
 } if {
+    PolicySetToAllEnvExists
     some DLPPolicies in input.dlp_policies
     Count(DLPPolicies.value) > 0
-    PolicySetToAllEnvExists
 }
 
 # Pass if all environments have a policy applied to them
@@ -268,9 +268,9 @@ tests contains {
     "ReportDetails": ReportDetailsArray(AllEnvsHavePolicies, EnvWithoutPolicies, "subsequent environments without DLP policies:"),
     "RequirementMet": AllEnvsHavePolicies
 } if {
+    not PolicySetToAllEnvExists
     some DLPPolicies in input.dlp_policies
     Count(DLPPolicies.value) > 0
-    not PolicySetToAllEnvExists
 }
 
 # Edge case where no non-default environments and no DLP policies are found
@@ -282,9 +282,9 @@ tests contains {
     "ReportDetails": "No non-default environments and no DLP policies found",
     "RequirementMet": true
 } if {
+    not HasNonDefaultEnvironments
     some DLPPolicies in input.dlp_policies
     Count(DLPPolicies.value) <= 0
-    not HasNonDefaultEnvironments
 }
 
 # Edge case where non-default environments exist but no DLP policies are found
@@ -296,9 +296,9 @@ tests contains {
     "ReportDetails": "No DLP policies found",
     "RequirementMet": false
 } if {
+    HasNonDefaultEnvironments
     some DLPPolicies in input.dlp_policies
     Count(DLPPolicies.value) <= 0
-    HasNonDefaultEnvironments
 }
 
 # Edge case where pulling configuration from tenant fails

@@ -884,7 +884,13 @@ function Invoke-ProviderList {
                     $RetVal = ""
                     switch ($Product) {
                         "aad" {
-                            $RetVal = Export-AADProvider -M365Environment $ScubaConfig.M365Environment | Select-Object -Last 1
+                            # MS.AAD.2.5v1 needs the members of the groups exempted from MS.AAD.2.1v2 in the config file
+                            $AadConfig = $ScubaConfig.Aad
+                            $ExemptGroupIds = @()
+                            if ($AadConfig -and $AadConfig['MS.AAD.2.1v2']) {
+                                $ExemptGroupIds = @($AadConfig['MS.AAD.2.1v2'].CapExclusions.Groups | Where-Object { $_ })
+                            }
+                            $RetVal = Export-AADProvider -M365Environment $ScubaConfig.M365Environment -ExemptGroupIds $ExemptGroupIds | Select-Object -Last 1
                         }
                         "exo" {
                             $EXOProviderParams = @{

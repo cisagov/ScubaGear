@@ -6,7 +6,11 @@ Describe -Tag 'Orchestrator' -Name 'Invoke-ProviderList' {
     BeforeAll {
     function Set-Utf8NoBom {}
     Mock -ModuleName Orchestrator Set-Utf8NoBom {}
-        function Export-AADProvider {}
+        # Declared with the real signature so Should -Invoke -ParameterFilter can bind the arguments.
+        function Export-AADProvider {
+            param($M365Environment, $ExemptGroupIds)
+            $null = $M365Environment, $ExemptGroupIds
+        }
         Mock -ModuleName Orchestrator Export-AADProvider {}
         function Export-EXOProvider {}
         Mock -ModuleName Orchestrator Export-EXOProvider {}
@@ -143,6 +147,29 @@ Describe -Tag 'Orchestrator' -Name 'Invoke-ProviderList' {
               Invoke-ProviderList -ScubaConfig $ScubaConfig -TenantDetails $TenantDetails -ModuleVersion $ModuleVersion -OutFolderPath $OutFolderPath -Guid $Guid -ConnectionResult $ConnectionResult
               Should -Invoke -ModuleName Orchestrator -CommandName Export-PowerBIProvider -Times 1 -Exactly -ParameterFilter {
                   $LicenseReason -eq "mock-license-reason"
+              }
+        }
+        # MS.AAD.2.5v1 reads the members of the groups exempted from MS.AAD.2.1v2, which no risk policy has to reference
+        It 'With -ProductNames "aad", passes the groups exempted from MS.AAD.2.1v2 to the provider' {
+              $ScubaConfig.ProductNames = @("aad")
+              $ScubaConfig | Add-Member -NotePropertyName Aad -NotePropertyValue @{
+                  'MS.AAD.2.1v2' = @{ CapExclusions = @{ Groups = @("group-one", "group-two") } }
+              } -Force
+              try {
+                  Invoke-ProviderList -ScubaConfig $ScubaConfig -TenantDetails $TenantDetails -ModuleVersion $ModuleVersion -OutFolderPath $OutFolderPath -Guid $Guid -ConnectionResult $ConnectionResult
+                  Should -Invoke -ModuleName Orchestrator -CommandName Export-AADProvider -Times 1 -Exactly -ParameterFilter {
+                      @($ExemptGroupIds).Count -eq 2 -and $ExemptGroupIds -contains "group-one" -and $ExemptGroupIds -contains "group-two"
+                  }
+              }
+              finally {
+                  $ScubaConfig.PSObject.Properties.Remove('Aad')
+              }
+        }
+        It 'With -ProductNames "aad" and no exemptions in the config, passes no groups to the provider' {
+              $ScubaConfig.ProductNames = @("aad")
+              Invoke-ProviderList -ScubaConfig $ScubaConfig -TenantDetails $TenantDetails -ModuleVersion $ModuleVersion -OutFolderPath $OutFolderPath -Guid $Guid -ConnectionResult $ConnectionResult
+              Should -Invoke -ModuleName Orchestrator -CommandName Export-AADProvider -Times 1 -Exactly -ParameterFilter {
+                  @($ExemptGroupIds).Count -eq 0
               }
         }
         # A Power BI 403 now surfaces as a thrown exception from the provider. Invoke-ProviderList

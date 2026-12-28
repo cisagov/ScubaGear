@@ -2422,6 +2422,39 @@ function UpdateCachedHighRiskBlockPoliciesToLowRisk {
   PublishProviderExport -OutputFolder $OutputFolder -Export $ProviderExport
 }
 
+function DisableCachedGuestUserRiskBlockPolicies {
+  <#
+    .SYNOPSIS
+      For cached CA policy test scenarios, disable any existing policy that blocks high user risk for all users
+      or for guest and external users, so the MS.AAD.2.6v1 test cases are not satisfied by a policy in the tenant.
+    .PARAMETER OutputFolder
+      The folder containing the original and updated provider settings exports.
+  #>
+  [CmdletBinding()]
+  param (
+      [Parameter(Mandatory = $true)]
+      [ValidateNotNullOrEmpty()]
+      [string]
+      $OutputFolder
+  )
+
+  $ProviderExport = LoadProviderExport($OutputFolder)
+
+  foreach ($Policy in $ProviderExport.conditional_access_policies) {
+      $TargetsGuests = ($Policy.Conditions.Users.IncludeUsers -contains "All") -or
+          ($null -ne $Policy.Conditions.Users.IncludeGuestsOrExternalUsers)
+      if (
+          $TargetsGuests -and
+          $Policy.GrantControls.BuiltInControls -contains "block" -and
+          $Policy.Conditions.UserRiskLevels -contains "high"
+      ) {
+          $Policy.State = "disabled"
+      }
+  }
+
+  PublishProviderExport -OutputFolder $OutputFolder -Export $ProviderExport
+}
+
 function LoadRegoOutput() {
   <#
     .SYNOPSIS
