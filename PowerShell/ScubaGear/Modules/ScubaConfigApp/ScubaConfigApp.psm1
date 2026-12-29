@@ -1,4 +1,6 @@
-﻿[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'Cross-module singleton required for MSAL session sharing')]
+﻿using module '..\ScubaConfig\ScubaConfig.psm1'
+
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'Cross-module singleton required for MSAL session sharing')]
 param()
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath '../Connection/ConnectHelpers.psm1') -Function Connect-GraphHelper, Disconnect-ScubaGraph, Get-ScubaGraphContext, Invoke-ScubaGraphRequest -Force
 
@@ -160,8 +162,9 @@ Function Start-SCuBAConfigApp {
         [switch]$Online,
 
         [Parameter(Mandatory = $false,ParameterSetName = 'Online')]
-        [ValidateSet('commercial', 'dod', 'gcc', 'gcchigh')]
-        [string]$M365Environment = 'commercial',
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment = [ScubaConfig]::ScubaDefault('DefaultM365Environment'),
 
         [Parameter(Mandatory = $false,ParameterSetName = 'Online')]
         [string]$TenantName,
@@ -601,7 +604,7 @@ Function Start-SCuBAConfigApp {
             # Add event handlers for checked/unchecked
             $checkBox.Add_Checked({
                 $checkBox.IsEnabled = $false # Disable checkbox to prevent further changes during processing
-
+                try {
                 $productId = $this.Tag
 
                 # Only update the data - let the timer handle UI updates
@@ -645,13 +648,15 @@ Function Start-SCuBAConfigApp {
                         Write-DebugOutput -Message "No content container found for: $($productId)$($Policy.controlType)Content" -Source $source -Level "Verbose"
                     }
                 }
-                # Re-enable the checkbox after processing
-                $checkBox.IsEnabled = $true
+                } finally {
+                    $checkBox.IsEnabled = $true
+                }
 
             }.GetNewClosure())
 
             $checkBox.Add_Unchecked({
                 $checkBox.IsEnabled = $false # Disable checkbox to prevent further changes during processing
+                try {
                 $productId = $this.Tag
 
                 # Check minimum selection requirement
@@ -699,8 +704,9 @@ Function Start-SCuBAConfigApp {
                         Write-DebugOutput -Message "No content container found for: $($productId)$($Policy.controlType)Content" -Source $source -Level "Verbose"
                     }
                 }
-                # Re-enable the checkbox after processing
-                $checkBox.IsEnabled = $true
+                } finally {
+                    $checkBox.IsEnabled = $true
+                }
             }.GetNewClosure())
 
         }
@@ -1887,8 +1893,9 @@ Function Start-SCuBAConfigAnalyzer {
         [ValidateScript({ Test-Path $_ -PathType Leaf })]
         [string]$ResultsPath,
 
-        [ValidateSet('commercial', 'dod', 'gcc', 'gcchigh')]
-        [string]$M365Environment = 'commercial',
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]$M365Environment = [ScubaConfig]::ScubaDefault('DefaultM365Environment'),
 
         # Non-interactive (app-only) Microsoft Graph auth: provide all three to connect with a
         # certificate instead of an interactive browser sign-in.

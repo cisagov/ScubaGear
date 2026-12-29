@@ -40,6 +40,19 @@ policy). The notes come from `schemaMetadata.policyExclusionRelationships` in
 while `MS.AAD.2.5v1` is listed under **Omit Policies**, the app shows a warning (the preview is still
 generated) because the exempted accounts would then have no compensating control assessed.
 
+### Empty values in imported configurations
+
+When an imported exclusion list contains a null entry (for example, a list item
+containing only `-`), the editor marks the policy card and displays **Empty value -
+remove or replace**. Remove the empty entry, add a replacement if needed or remove it, and
+save the policy. **Preview & Generate** is blocked until each affected policy
+is resolved. To remove the entire policy configuration instead, use its
+**Remove Exclusion** button.
+
+Null values that cannot be represented by an editable exclusion list are
+reported with their configuration path and must be corrected in the YAML before
+import. The original file is not changed.
+
 ![ScubaGear Assessment Process Diagram](../images/scubaconfigapp_main.png)
 
 ## Main Function
