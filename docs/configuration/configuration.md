@@ -282,7 +282,7 @@ CapExclusions are supported for the following policies:
 - MS.AAD.3.6v1
 - MS.AAD.3.7v1
 - MS.AAD.3.8v1
-- MS.AAD.3.9v1
+- MS.AAD.3.9v2
 
 ##### User risk policy exclusions
 
