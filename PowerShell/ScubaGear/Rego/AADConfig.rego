@@ -1748,6 +1748,22 @@ BadDefaultGrantPolicies contains Policy.Id if {
     "ManagePermissionGrantsForSelf.microsoft-user-default-recommended" in Policy.PermissionGrantPolicyIdsAssignedToDefaultUserRole
 }
 
+# Return the Id if user consent is governed by a policy the baseline does not accept.
+# The baseline accepts option 1 (no ManagePermissionGrantsForSelf entry) and option 2
+# (microsoft-user-default-low). Any other value, such as the microsoft-user-default-legacy
+# and microsoft-user-default-allow-consent-apps built-ins or a custom consent policy,
+# leaves users able to consent more broadly than the policy allows, so it fails here
+# rather than falling through to the default of no bad policies. Entries for other
+# resource types, such as ManagePermissionGrantsForOwnedResource, do not govern user
+# consent and are not considered.
+UnapprovedGrantPolicies contains Policy.Id if {
+    some Policy in input.authorization_policies
+    some GrantPolicyId in Policy.PermissionGrantPolicyIdsAssignedToDefaultUserRole
+    startswith(GrantPolicyId, "ManagePermissionGrantsForSelf.")
+    GrantPolicyId != "ManagePermissionGrantsForSelf.microsoft-user-default-low"
+    GrantPolicyId != "ManagePermissionGrantsForSelf.microsoft-user-default-recommended"
+}
+
 # Return all policy Ids
 AllDefaultGrantPolicies contains {
     "DefaultUser_DefaultGrantPolicy": Policy.PermissionGrantPolicyIdsAssignedToDefaultUserRole,
@@ -1759,6 +1775,8 @@ AllDefaultGrantPolicies contains {
 default BadPolicies := []
 BadPolicies := BadDefaultGrantPolicies if {
     count([x | some x in BadDefaultGrantPolicies; x != null]) > 0
+} else := UnapprovedGrantPolicies if {
+    count([x | some x in UnapprovedGrantPolicies; x != null]) > 0
 } else := RiskyDelegatedPermissionClassifications if {
     count([x | some x in RiskyDelegatedPermissionClassifications; x != null]) > 0
 }

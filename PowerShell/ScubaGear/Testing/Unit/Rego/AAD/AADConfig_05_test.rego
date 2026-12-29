@@ -134,6 +134,82 @@ test_UserConsentAllowedWithRiskyDelegatedPermissionClassifications_Incorrect if 
     TestResult("MS.AAD.5.2v1", Output, ReportDetailStr, false) == true
 }
 
+test_UserConsentAllowedForAllApps_Incorrect if {
+    Policies := json.patch(AuthorizationPolicies,
+                [{"op": "add", "path": "PermissionGrantPolicyIdsAssignedToDefaultUserRole",
+                "value": [
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-chat",
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-team",
+                    "ManagePermissionGrantsForSelf.microsoft-user-default-legacy"
+                ]}])
+
+    Output := aad.tests with input.authorization_policies as [Policies]
+
+    ReportDetailStr := concat("", [
+        "1 authorization policies found that allow non-admin users to consent to third-party applications:",
+        "<br/>authorizationPolicy"
+    ])
+
+    TestResult("MS.AAD.5.2v1", Output, ReportDetailStr, false) == true
+}
+
+test_UserConsentAllowedConsentApps_Incorrect if {
+    Policies := json.patch(AuthorizationPolicies,
+                [{"op": "add", "path": "PermissionGrantPolicyIdsAssignedToDefaultUserRole",
+                "value": [
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-chat",
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-team",
+                    "ManagePermissionGrantsForSelf.microsoft-user-default-allow-consent-apps"
+                ]}])
+
+    Output := aad.tests with input.authorization_policies as [Policies]
+
+    ReportDetailStr := concat("", [
+        "1 authorization policies found that allow non-admin users to consent to third-party applications:",
+        "<br/>authorizationPolicy"
+    ])
+
+    TestResult("MS.AAD.5.2v1", Output, ReportDetailStr, false) == true
+}
+
+test_UserConsentCustomGrantPolicy_Incorrect if {
+    Policies := json.patch(AuthorizationPolicies,
+                [{"op": "add", "path": "PermissionGrantPolicyIdsAssignedToDefaultUserRole",
+                "value": [
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-chat",
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-team",
+                    "ManagePermissionGrantsForSelf.custom-consent-policy"
+                ]}])
+
+    Output := aad.tests with input.authorization_policies as [Policies]
+
+    ReportDetailStr := concat("", [
+        "1 authorization policies found that allow non-admin users to consent to third-party applications:",
+        "<br/>authorizationPolicy"
+    ])
+
+    TestResult("MS.AAD.5.2v1", Output, ReportDetailStr, false) == true
+}
+
+# Entries for resource types other than ManagePermissionGrantsForSelf do not govern
+# user consent, so a policy that only carries those still meets option 1.
+test_UserConsentOwnedResourceGrantsOnly_Correct if {
+    Policies := json.patch(AuthorizationPolicies,
+                [{"op": "add", "path": "PermissionGrantPolicyIdsAssignedToDefaultUserRole",
+                "value": [
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-chat",
+                    "ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-team",
+                    "ManagePermissionGrantsForOwnedResource.microsoft-all-application-permissions"
+                ]}])
+
+    Output := aad.tests with input.authorization_policies as [Policies]
+
+    ReportDetailStr :=
+        "0 authorization policies found that allow non-admin users to consent to third-party applications"
+
+    TestResult("MS.AAD.5.2v1", Output, ReportDetailStr, true) == true
+}
+
 #--
 
 #
