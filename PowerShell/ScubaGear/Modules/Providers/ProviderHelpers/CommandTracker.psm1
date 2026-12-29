@@ -79,10 +79,6 @@ class CommandTracker {
             $this.SuccessfulCommands += $TrackedCommand
         }
         catch {
-            if (-not $SuppressWarning) {
-                Write-Warning "Error running $($Command): $($_.Exception.Message)`n$($_.ScriptStackTrace)"
-            }
-
             # Trim the absolute repo path from each stack frame so the structured log stays compact and readable.
             $CleanStackTrace = @(
                 $_.ScriptStackTrace -split "`r?`n" |
@@ -91,13 +87,16 @@ class CommandTracker {
             )
 
             # We set the log level to Info here because Write-ScubaLog will track Warning or Error as a terminating error.
-            Write-ScubaLog -Message "Error running command '$Command': $($_.Exception.Message)" -Level "Info" -Source "TryCommand" -Data @{
-                Command    = $Command
+            Write-ScubaLog -Message "Provider command failed" -Level "Info" -Source "TryCommand" -Data @{
+                Command    = $TrackedCommand
                 Error      = $_.Exception.Message
                 StackTrace = $CleanStackTrace
             }
 
             $this.UnSuccessfulCommands += $TrackedCommand
+            if (-not $SuppressWarning) {
+                Write-Warning "Provider command '$TrackedCommand' failed. See the debug log for details."
+            }
             $Result = @()
         }
 

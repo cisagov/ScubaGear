@@ -63,6 +63,8 @@ Each entry includes a high-precision timestamp, a severity level (`Debug`, `Info
 
 REST request failures record the request URI, method, HTTP status, attempt number, response headers and body, and exception details in the active debug log at `Info` level. Raw HTTP diagnostics are not printed to the console; user-facing warnings and remediation guidance remain visible.
 
+Failures handled by the shared command tracker or Security Suite provider show a concise warning naming the command, unless the warning is intentionally suppressed. Their exception messages and stack traces are recorded in the debug log, including individual Security Suite endpoint failures when a fallback is attempted.
+
 ### Transcript Log
 
 `ScubaGear-Transcript-*.log` captures all PowerShell console output during the run using `Start-Transcript`. It is more verbose than the debug log and includes all output written to the PowerShell host, including verbose and debug streams. Review the transcript when the debug log alone does not contain enough detail to diagnose an issue.
