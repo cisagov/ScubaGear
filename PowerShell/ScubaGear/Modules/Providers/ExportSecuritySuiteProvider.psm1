@@ -226,7 +226,8 @@ function Export-SecuritySuiteProvider {
     }
 
     $DLPCompliancePolicy = ConvertTo-Json @(Format-SecuritySuitePolicyTable $DLPCompliancePolicyResult)
-    $DLPComplianceRules = ConvertTo-Json -Depth 3 @(Format-SecuritySuitePolicyTable $DLPComplianceRulesResult)
+    # EndpointDlpRestrictions contains nested arrays of key/value objects.
+    $DLPComplianceRules = ConvertTo-Json -Depth 10 @(Format-SecuritySuitePolicyTable $DLPComplianceRulesResult)
     $ProtectionAlert = ConvertTo-Json @($ProtectionAlertResult)
 
     $SuccessfulCommands = ConvertTo-Json @($Tracker.GetSuccessfulCommands())

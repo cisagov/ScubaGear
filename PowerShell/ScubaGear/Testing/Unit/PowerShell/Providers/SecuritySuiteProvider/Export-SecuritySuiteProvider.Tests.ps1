@@ -73,6 +73,18 @@ InModuleScope -ModuleName ExportSecuritySuiteProvider {
                         [pscustomobject]@{
                             Name = $CmdletName
                             ContentContainsSensitiveInformation = @()
+                            EndpointDlpRestrictions = ,@(
+                                [pscustomobject]@{
+                                    '@odata.type' = '#Exchange.GenericHashTable'
+                                    _key = 'setting'
+                                    _value = 'CloudEgress'
+                                }
+                                [pscustomobject]@{
+                                    '@odata.type' = '#Exchange.GenericHashTable'
+                                    _key = 'cloudEgressGroup'
+                                    _value = @('example.test', 'example.invalid')
+                                }
+                            )
                         }
                     }
                     default {
@@ -143,6 +155,17 @@ InModuleScope -ModuleName ExportSecuritySuiteProvider {
                 'Custom policy 0'
                 'Custom policy 10'
             )
+        }
+
+        It "When called with -M365Environment '<_>', preserves nested DLP restriction keys and values" {
+            $Json = Export-SecuritySuiteProvider -M365Environment $_ -AccessToken 'token' -ApiEndpoint 'https://example.test/adminapi/beta/tenant/InvokeCommand'
+            $Parsed = ('{' + $Json.TrimEnd(',') + '}') | ConvertFrom-Json
+            $Restrictions = $Parsed.dlp_compliance_rules[0].EndpointDlpRestrictions[0]
+
+            $Restrictions[0]._key | Should -Be 'setting'
+            $Restrictions[0]._value | Should -Be 'CloudEgress'
+            $Restrictions[1]._key | Should -Be 'cloudEgressGroup'
+            $Restrictions[1]._value | Should -Be @('example.test', 'example.invalid')
         }
     }
 }
