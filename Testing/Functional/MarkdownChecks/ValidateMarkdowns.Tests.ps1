@@ -13,7 +13,7 @@ $MarkdownCases = @(
 $ImportCases = @(
     @{Product = "aad"; GroupCount = 9; PolicyCount = 37; BaselinePath = $BaselinePath}
     @{Product = "securitysuite"; GroupCount = 9; PolicyCount = 26; BaselinePath = $BaselinePath}
-    @{Product = "exo"; GroupCount = 8; PolicyCount = 12; BaselinePath = $BaselinePath}
+    @{Product = "exo"; GroupCount = 9; PolicyCount = 13; BaselinePath = $BaselinePath}
     @{Product = "powerbi"; GroupCount = 7; PolicyCount = 8; BaselinePath = $BaselinePath}
     @{Product = "powerplatform"; GroupCount = 6; PolicyCount = 9; BaselinePath = $BaselinePath}
     @{Product = "sharepoint"; GroupCount = 3; PolicyCount = 8; BaselinePath = $BaselinePath}
