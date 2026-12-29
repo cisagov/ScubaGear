@@ -444,7 +444,9 @@ function Invoke-ScubaGraphRequest {
         throw 'Microsoft Graph is not connected. Call Connect-GraphHelper first.'
     }
 
-    $RequestUri = if ([uri]::IsWellFormedUriString($Uri, [UriKind]::Absolute)) {
+    # Treat any http(s) URI as absolute. IsWellFormedUriString rejects unencoded characters such as the spaces in
+    # OData filters, which made those requests get the Graph endpoint prepended and fail with a 404.
+    $RequestUri = if ($Uri -match '^https?://') {
         $Uri
     }
     else {

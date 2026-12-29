@@ -236,7 +236,7 @@ Aad:
       Users:
         - "12345678-1234-1234-1234-123456789012"  # Emergency access account
       Groups:
-        - "22222222-2222-2222-2222-222222222222"  # Service account group
+        - "22222222-2222-2222-2222-222222222222"  # Group of emergency access (break-glass) accounts
 ```
 
 #### Conditional Access Policy Exclusions
@@ -402,6 +402,8 @@ In addition to defining exclusions for conditional access policies, the configur
 RoleExclusions are supported for the following policies:
 
 - MS.AAD.7.4v1
+
+For MS.AAD.7.4v1, a group does **not** need a `RoleExclusions.Groups` entry when it is enrolled in PIM for Groups and ScubaGear can verify that it controls activation: eligible members (directly or through a nested group of any type that contains only users), time-limited member activations, and a policy requiring expiration of active assignments. Add a group only when it cannot meet these criteria, such as a group of emergency access (break-glass) accounts or service accounts that must stay permanently active. Users and service principals with their own permanent active assignment are not covered by this automatic exception and are still listed under `Users`. Standing members, missing evidence, or groups without these controls remain subject to the check. The automatic exception does not apply to MS.AAD.7.5v1. See the [MS.AAD.7.4v1 instructions](../../PowerShell/ScubaGear/baselines/aad.md#msaad74v1-instructions) for details.
 
 ### Security Suite Configuration
 

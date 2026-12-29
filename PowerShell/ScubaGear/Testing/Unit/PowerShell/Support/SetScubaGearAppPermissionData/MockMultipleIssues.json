@@ -54,6 +54,13 @@
         },
         {
             "leastPermissions":  [
+                                    "PrivilegedAssignmentSchedule.Read.AzureADGroup"
+                                ],
+            "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
+            "scubaGearProduct":  "aad"
+        },
+        {
+            "leastPermissions":  [
                                     "PrivilegedEligibilitySchedule.Read.AzureADGroup"
                                 ],
             "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
@@ -156,6 +163,17 @@
             "ResourceId":  "5fb6ddd9-1610-40f0-8ea8-7ab955172625",
             "PrincipalType":  "ServicePrincipal",
             "CreatedDateTime":  "\/Date(1749850416882)\/",
+            "Id":  "fncIg8b6IUGrbAGPRsPMQcpFYc3wmI9IqB6I2kKkNEw",
+            "PrincipalId":  "00000000-0000-0000-0000-000000000002",
+            "ResourceDisplayName":  "Microsoft Graph",
+            "PrincipalDisplayName":  "ScubaGear Application",
+            "AppRoleId":  "cd4161cb-f098-48f8-a884-1eda9a42434c"
+        },
+        {
+            "DeletedDateTime":  null,
+            "ResourceId":  "5fb6ddd9-1610-40f0-8ea8-7ab955172625",
+            "PrincipalType":  "ServicePrincipal",
+            "CreatedDateTime":  "\/Date(1749850416882)\/",
             "Id":  "fncIg8b6IUGrbAGPRsPMQYy1O61kha9FiLA4VOx7piA",
             "PrincipalId":  "00000000-0000-0000-0000-000000000002",
             "ResourceDisplayName":  "Microsoft Graph",
@@ -191,6 +209,12 @@
             "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
             "APIName":  "Policy.Read.All",
             "AppRoleID":  "246dd0d5-5bd0-4def-940b-0421030a5b68",
+            "Product":  "aad"
+        },
+        {
+            "resourceAPIAppId":  "00000003-0000-0000-c000-000000000000",
+            "APIName":  "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+            "AppRoleID":  "cd4161cb-f098-48f8-a884-1eda9a42434c",
             "Product":  "aad"
         },
         {

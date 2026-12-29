@@ -812,6 +812,10 @@
           "Name": "PrivilegedAccess.Read.AzureResources",
           "RiskLevel": "Medium"
         },
+        "cd4161cb-f098-48f8-a884-1eda9a42434c": {
+          "Name": "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+          "RiskLevel": "Medium"
+        },
         "edb419d6-7edc-42a3-9345-509bfdf5d87c": {
           "Name": "PrivilegedEligibilitySchedule.Read.AzureADGroup",
           "RiskLevel": "Medium"

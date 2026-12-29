@@ -33,6 +33,10 @@
                         "type": "Role"
                     },
                     {
+                        "id": "cd4161cb-f098-48f8-a884-1eda9a42434c",
+                        "type": "Role"
+                    },
+                    {
                         "id": "483bed4a-2ad3-4361-a73b-c83ccdbdc53c",
                         "type": "Role"
                     },
@@ -111,6 +115,11 @@
             "id": "assignment-9",
             "resourceId": "resource-sp-sharepoint",
             "appRoleId": "678536fe-1083-478a-9c59-b99265e6b0d3"
+        },
+        {
+            "id": "assignment-10",
+            "resourceId": "resource-sp-graph",
+            "appRoleId": "cd4161cb-f098-48f8-a884-1eda9a42434c"
         }
     ],
     "oauth2Grants": [],

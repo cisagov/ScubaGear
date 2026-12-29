@@ -127,6 +127,85 @@ InModuleScope ExportAADProvider {
             $PrivilegedUsers[$GroupMemberId].roles | Should -Contain "Global Administrator"
         }
 
+        It 'skips the PIM eligibility query for a nested dynamic group and still counts its members' {
+            $PrivilegedUsers = @{}
+            $TopGroupId = [Guid]::NewGuid().Guid
+            $DynamicGroupId = [Guid]::NewGuid().Guid
+            $DynamicMemberId = [Guid]::NewGuid().Guid
+
+            Mock Invoke-GraphDirectly {
+                param($Commandlet, $Id)
+                switch ($Commandlet) {
+                    "Get-MgBetaDirectoryObject" {
+                        [pscustomobject]@{ "@odata.type" = "#microsoft.graph.group"; GroupTypes = @("DynamicMembership") }
+                    }
+                    "Get-MgBetaGroupMember" {
+                        if ($Id -eq $DynamicGroupId) {
+                            [pscustomobject]@{ Value = @([pscustomobject]@{ Id = $DynamicMemberId; "@odata.type" = "#microsoft.graph.user" }) }
+                        }
+                        else { [pscustomobject]@{ Value = @() } }
+                    }
+                    "Get-MgBetaUser" { [pscustomobject]@{ DisplayName = "Dynamic Member"; OnPremisesImmutableId = $null } }
+                    "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" {
+                        if ($Id -eq $DynamicGroupId) { throw [System.Exception]::new("Response status code does not indicate success: BadRequest (Bad Request).") }
+                        [pscustomobject]@{ Value = @([pscustomobject]@{ PrincipalId = $DynamicGroupId; AccessId = "member" }) }
+                    }
+                }
+            } -ModuleName ExportAADProvider
+
+            { LoadObjectDataIntoPrivilegedUserHashtable -Objecttype "group" -RoleName "Global Administrator" `
+                -PrivilegedUsers $PrivilegedUsers -ObjectId $TopGroupId `
+                -TenantHasPremiumLicense $true -M365Environment "commercial" } | Should -Not -Throw
+
+            $PrivilegedUsers[$DynamicMemberId].roles | Should -Contain "Global Administrator"
+            Should -Invoke Invoke-GraphDirectly -ModuleName ExportAADProvider -Times 0 -Exactly -ParameterFilter {
+                $Commandlet -eq "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" -and $Id -eq $DynamicGroupId
+            }
+        }
+
+        It 'warns with the group ID and continues when the PIM eligibility query returns BadRequest' {
+            $PrivilegedUsers = @{}
+            $GroupId = [Guid]::NewGuid().Guid
+            $MemberId = [Guid]::NewGuid().Guid
+
+            Mock Invoke-GraphDirectly {
+                param($Commandlet)
+                switch ($Commandlet) {
+                    "Get-MgBetaGroupMember" {
+                        [pscustomobject]@{ Value = @([pscustomobject]@{ Id = $MemberId; "@odata.type" = "#microsoft.graph.user" }) }
+                    }
+                    "Get-MgBetaUser" { [pscustomobject]@{ DisplayName = "Test User"; OnPremisesImmutableId = $null } }
+                    "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" {
+                        throw [System.Exception]::new("Response status code does not indicate success: BadRequest (Bad Request).")
+                    }
+                }
+            } -ModuleName ExportAADProvider
+            Mock Write-Warning { } -ModuleName ExportAADProvider
+
+            { LoadObjectDataIntoPrivilegedUserHashtable -Objecttype "group" -RoleName "Global Administrator" `
+                -PrivilegedUsers $PrivilegedUsers -ObjectId $GroupId `
+                -TenantHasPremiumLicense $true -M365Environment "commercial" } | Should -Not -Throw
+
+            $PrivilegedUsers[$MemberId].roles | Should -Contain "Global Administrator"
+            Should -Invoke Write-Warning -ModuleName ExportAADProvider -Times 1 -Exactly -ParameterFilter { $Message -like "*$GroupId*" }
+        }
+
+        It 'still throws for other PIM eligibility errors' {
+            Mock Invoke-GraphDirectly {
+                param($Commandlet)
+                switch ($Commandlet) {
+                    "Get-MgBetaGroupMember" { [pscustomobject]@{ Value = @() } }
+                    "Get-MgBetaIdentityGovernancePrivilegedAccessGroupEligibilityScheduleInstance" {
+                        throw [System.Exception]::new("The remote server returned an error: (403) Forbidden.")
+                    }
+                }
+            } -ModuleName ExportAADProvider
+
+            { LoadObjectDataIntoPrivilegedUserHashtable -Objecttype "group" -RoleName "Global Administrator" `
+                -PrivilegedUsers @{} -ObjectId ([Guid]::NewGuid().Guid) `
+                -TenantHasPremiumLicense $true -M365Environment "commercial" } | Should -Throw "*403*"
+        }
+
         It 'Objecttype is a group' {
             # Set up the parameters for the test
             $RoleName = "Global Administrator"  # Mock role
