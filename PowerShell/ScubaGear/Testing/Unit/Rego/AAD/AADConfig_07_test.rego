@@ -452,6 +452,161 @@ test_Assignments_Incorrect if {
     ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
     TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
 }
+
+BreakGlassUserId := "ae71e61c-f465-4db6-8d26-5f3e52bdd800"
+
+BreakGlassGroupId := "5c0f1a54-7a9b-4d2f-9a47-2c1d0e6f8b31"
+
+OtherUserId := "38035edd-63a1-4c08-8bd2-ad78d0624057"
+
+# Roles where the Global Administrator assignment was made outside of PIM
+NonPimGlobalAdminRoles := json.patch(PrivilegedRoles,
+    [{"op": "add", "path": "0/Assignments/0/StartDateTime", "value": null},
+    {"op": "remove", "path": "1"}])
+
+# Roles where the Global Administrator assignment was made outside of PIM to a group
+NonPimGroupRoles(Members) := json.patch(NonPimGlobalAdminRoles,
+    [{"op": "add", "path": "0/Assignments/0/PrincipalId", "value": BreakGlassGroupId},
+    {"op": "add", "path": "0/Assignments/0/PrincipalType", "value": "group"},
+    {"op": "add", "path": "0/Assignments/0/GroupMembers", "value": Members}])
+
+test_Assignments_BreakGlassUser_Correct if {
+    Output := aad.tests with input.privileged_roles as NonPimGlobalAdminRoles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "0 role(s) assigned to users outside of PIM"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, true) == true
+}
+
+test_Assignments_BreakGlassUser_DirectUserType_Correct if {
+    Roles := json.patch(NonPimGlobalAdminRoles,
+                [{"op": "add", "path": "0/Assignments/0/PrincipalType", "value": "user"}])
+
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "0 role(s) assigned to users outside of PIM"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, true) == true
+}
+
+test_Assignments_BreakGlassUser_IdCase_Correct if {
+    Output := aad.tests with input.privileged_roles as NonPimGlobalAdminRoles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [upper(BreakGlassUserId)]
+
+    ReportDetailString := "0 role(s) assigned to users outside of PIM"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, true) == true
+}
+
+test_Assignments_OtherUser_Incorrect if {
+    Output := aad.tests with input.privileged_roles as NonPimGlobalAdminRoles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [OtherUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_BreakGlassUserAndOtherUser_Incorrect if {
+    Roles := json.patch(NonPimGlobalAdminRoles,
+                [{"op": "add", "path": "0/Assignments/1",
+                    "value": {"StartDateTime": null, "PrincipalId": OtherUserId}}])
+
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_BreakGlassGroup_Correct if {
+    Members := [
+        {"Id": BreakGlassUserId, "MemberType": "user"},
+        {"Id": OtherUserId, "MemberType": "user"}
+    ]
+
+    Output := aad.tests with input.privileged_roles as NonPimGroupRoles(Members)
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId, OtherUserId]
+
+    ReportDetailString := "0 role(s) assigned to users outside of PIM"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, true) == true
+}
+
+test_Assignments_GroupWithOtherUser_Incorrect if {
+    Members := [
+        {"Id": BreakGlassUserId, "MemberType": "user"},
+        {"Id": OtherUserId, "MemberType": "user"}
+    ]
+
+    Output := aad.tests with input.privileged_roles as NonPimGroupRoles(Members)
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_GroupWithServicePrincipal_Incorrect if {
+    Members := [
+        {"Id": BreakGlassUserId, "MemberType": "user"},
+        {"Id": OtherUserId, "MemberType": "serviceprincipal"}
+    ]
+
+    Output := aad.tests with input.privileged_roles as NonPimGroupRoles(Members)
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId, OtherUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_GroupIdInBreakGlassAccounts_Incorrect if {
+    Members := [{"Id": OtherUserId, "MemberType": "user"}]
+
+    Output := aad.tests with input.privileged_roles as NonPimGroupRoles(Members)
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassGroupId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_EmptyGroup_Incorrect if {
+    Output := aad.tests with input.privileged_roles as NonPimGroupRoles([])
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_GroupMembersUnknown_Incorrect if {
+    Roles := json.patch(NonPimGroupRoles([]),
+                [{"op": "add", "path": "0/Assignments/0/GroupMembers", "value": null}])
+
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
+
+test_Assignments_BreakGlassServicePrincipal_Incorrect if {
+    Roles := json.patch(NonPimGlobalAdminRoles,
+                [{"op": "add", "path": "0/Assignments/0/PrincipalType", "value": "serviceprincipal"}])
+
+    Output := aad.tests with input.privileged_roles as Roles
+                        with input.service_plans as ServicePlans
+                        with input.scuba_config.BreakGlassAccounts as [BreakGlassUserId]
+
+    ReportDetailString := "1 role(s) assigned to users outside of PIM:<br/>Global Administrator"
+    TestResult("MS.AAD.7.5v1", Output, ReportDetailString, false) == true
+}
 #--
 
 #

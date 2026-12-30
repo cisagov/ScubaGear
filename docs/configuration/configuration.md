@@ -403,6 +403,27 @@ RoleExclusions are supported for the following policies:
 
 - MS.AAD.7.4v1
 
+#### Break Glass Accounts
+
+Emergency access (break glass) accounts are often assigned to highly privileged roles outside of PIM so that they remain usable when PIM or the identity provider is unavailable. The top-level `BreakGlassAccounts` key is a list of user object IDs (UUIDs) for those accounts. It is a global setting, not a per-policy exclusion, so it is not placed under the `Aad` key.
+
+```yaml
+BreakGlassAccounts:
+  - 0b9d2c4e-6f1a-4a38-9d57-3c7e8a1f2b64 # Break Glass User 1
+  - 7e3f1a90-2d64-4c8b-b5a1-9f0c6d2e4a73 # Break Glass User 2
+```
+
+The list is used only by `MS.AAD.7.5v1`. A role assignment that was made outside of PIM is not reported when it is made:
+
+- directly to a user in `BreakGlassAccounts`, or
+- to a group that has at least one member, where every member is a user in `BreakGlassAccounts`.
+
+The assignment is still reported if the group has any other member, including a service principal, if the members of the group could not be read, or if the assignment is to a service principal or an unlisted user. Listing a group's object ID in `BreakGlassAccounts` has no effect; list the users instead. If `BreakGlassAccounts` is omitted, `MS.AAD.7.5v1` is evaluated as before. The policy itself has no exclusion settings.
+
+The Entra ID provider reads the members of groups assigned outside of PIM using the same Graph permissions it already uses for privileged group members, so no additional permissions are required.
+
+The `BreakGlassAccounts` list can be managed in the **Global Settings** tab of the ScubaGear Configuration Editor (`Start-ScubaConfigApp`).
+
 ### Security Suite Configuration
 
 The M365 Secure Configuration Security Suite Baseline includes several policies that help ensure an organization has configured protections for sensitive accounts and domains. The ScubaGear configuration file can be used along with policy-specific variables to inform the ScubaGear assessment checks which accounts and domains the organization considers sensitive.

@@ -333,6 +333,8 @@ function Invoke-ScubaConfigAnalysis {
         UserUpnLookup = @{}
         # The configuration the results were produced with, carried into the generated YAML.
         ImportedConfig = Get-ScAImportedConfig -Raw $results.Raw -ConfigSchemaPath $ConfigSchemaPath
+        # Suggestions only, the user confirms which of these are break glass accounts.
+        BreakGlassCandidates = @(if ($Product -contains 'aad') { Get-ScABreakGlassCandidate -Raw $results.Raw })
     }
 }
 

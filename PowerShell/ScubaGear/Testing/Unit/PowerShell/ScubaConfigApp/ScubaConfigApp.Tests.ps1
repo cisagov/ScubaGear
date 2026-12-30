@@ -285,6 +285,24 @@ InModuleScope ScubaConfigApp {
                 $fieldsArray = @($globalTab.sectionControl.GlobalSettingsContainer.fields)
                 $fieldsArray.Count | Should -BeGreaterThan 0 -Because "GlobalSettingsContainer should have at least one field"
             }
+
+            It 'Should configure BreakGlassAccounts as a list of GUIDs that is imported and saved as a global setting' {
+                $uiConfigContent = Get-Content $uiConfigPath -Raw | ConvertFrom-Json
+                $globalTab = $uiConfigContent.settingsControl.GlobalTab
+
+                $globalTab.validationKeys | Should -Contain 'BreakGlassAccounts'
+                $globalTab.sectionControl.GlobalSettingsContainer.fields | Should -Contain 'BreakGlassAccounts'
+
+                $field = $uiConfigContent.inputTypes.BreakGlassAccounts.fields
+                @($field).Count | Should -Be 1
+                $field.value | Should -Be 'BreakGlassAccounts'
+                $field.type | Should -Be 'array'
+                $field.valueType | Should -Be 'guid'
+
+                $schemaPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\schemas\ScubaConfigSchema.json'
+                $schema = Get-Content $schemaPath -Raw | ConvertFrom-Json
+                $schema.properties.BreakGlassAccounts.type | Should -Be 'array'
+            }
         }
 
         Context 'SettingsControl Configuration Validation' {

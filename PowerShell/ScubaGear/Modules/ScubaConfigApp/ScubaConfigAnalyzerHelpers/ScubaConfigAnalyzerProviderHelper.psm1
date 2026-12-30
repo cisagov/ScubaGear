@@ -415,6 +415,96 @@ function Get-ScAPrivilegedRoleAssignmentAnalysis {
     }
 }
 
+function Get-ScABreakGlassCandidate {
+    <#
+    .SYNOPSIS
+    Lists users who might be break glass accounts: users holding a permanent Global Administrator assignment.
+    .DESCRIPTION
+    A candidate is a user with a permanent (EndDateTime null) Global Administrator assignment, made
+    directly or through a group whose members were collected (GroupMembers, assignments outside PIM).
+    Candidates are suggestions only. Nothing in the results identifies an account as break glass, so
+    the user has to confirm each one. They are ranked by how much they look like an emergency access
+    account.
+    .OUTPUTS
+    Objects with Id, DisplayName, Reasons and Score, the most likely first.
+    #>
+    param([AllowNull()]$Raw)
+
+    if (-not (Test-ScAMember $Raw 'privileged_roles') -or -not (Test-ScAMember $Raw 'privileged_users')) { return @() }
+
+    $users = @{}
+    foreach ($p in @(Get-ScADictionaryEntries $Raw.privileged_users)) { $users[$p.Name] = $p.Value }
+
+    # User id -> how the account holds the role.
+    $found = [ordered]@{}
+    foreach ($role in @($Raw.privileged_roles)) {
+        if ($role.RoleTemplateId -ne '62e90394-69f5-4237-9190-012177145e10' -and $role.DisplayName -ne 'Global Administrator') { continue }
+        foreach ($assignment in @($role.Assignments)) {
+            if (-not (Test-ScAMember $assignment 'EndDateTime') -or $null -ne $assignment.EndDateTime) { continue }
+            $principalId = [string]$assignment.PrincipalId
+            $viaGroup = $null
+            $userIds = @()
+            if ($assignment.PrincipalType -eq 'group') {
+                $viaGroup = $principalId
+                $userIds = @($assignment.GroupMembers | Where-Object { $_.MemberType -eq 'user' } | ForEach-Object { [string]$_.Id })
+            } elseif ($users.ContainsKey($principalId)) {
+                $userIds = @($principalId)
+            }
+            $outsidePim = (Test-ScAMember $assignment 'StartDateTime') -and $null -eq $assignment.StartDateTime
+            foreach ($id in @($userIds | Where-Object { $_ })) {
+                if (-not $found.Contains($id)) { $found[$id] = @{ Groups = @(); OutsidePim = $false } }
+                if ($viaGroup) { $found[$id].Groups += $viaGroup }
+                if ($outsidePim) { $found[$id].OutsidePim = $true }
+            }
+        }
+    }
+
+    $enabledPolicies = @($Raw.conditional_access_policies | Where-Object { $_.State -eq 'enabled' })
+    $groupMembers = if (Test-ScAMember $Raw 'group_members') { @(Get-ScADictionaryEntries $Raw.group_members) } else { @() }
+
+    $candidates = foreach ($id in @($found.Keys)) {
+        $user = $users[$id]
+        $reasons = @()
+        $score = 0
+
+        $groupIds = @($found[$id].Groups) + @($groupMembers | Where-Object { @($_.Value) -contains $id } | ForEach-Object { $_.Name })
+        $excludedCount = @($enabledPolicies | Where-Object {
+            (@($_.Conditions.Users.ExcludeUsers) -contains $id) -or
+            @($_.Conditions.Users.ExcludeGroups | Where-Object { $groupIds -contains $_ }).Count -gt 0
+        }).Count
+        if ($excludedCount -gt 0) {
+            # Exclusion from Conditional Access is the strongest signal, scaled by how many policies exclude the account.
+            $score += 4 + (4 * $excludedCount / $enabledPolicies.Count)
+            $reasons += "excluded from $excludedCount of $($enabledPolicies.Count) enabled Conditional Access policies"
+        }
+        if (Test-ScAMember $user 'OnPremisesImmutableId') {
+            if ([string]::IsNullOrEmpty($user.OnPremisesImmutableId)) {
+                $score += 2
+                $reasons += 'cloud-only'
+            } else {
+                $reasons += 'synced from on-premises'
+            }
+        }
+        if ($found[$id].OutsidePim) {
+            $score += 2
+            $reasons += 'assigned outside PIM'
+        }
+        if ($user.DisplayName -match 'break.?glass|emergency') {
+            $score += 1
+            $reasons += 'name suggests emergency access'
+        }
+
+        [pscustomobject]@{
+            Id          = $id
+            DisplayName = [string]$user.DisplayName
+            Reasons     = @($reasons)
+            Score       = $score
+        }
+    }
+
+    return @($candidates | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, DisplayName)
+}
+
 function Get-ScAConfiguredExclusionValues {
     <#
     .SYNOPSIS

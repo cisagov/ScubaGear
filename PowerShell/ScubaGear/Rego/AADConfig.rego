@@ -2412,12 +2412,49 @@ tests contains {
 # MS.AAD.7.5v1
 #--
 
-# Get all privileged roles that do not have a start date
+# Object ids of the break glass accounts from the global BreakGlassAccounts setting in the config file.
+# Compared in lowercase because Graph returns lowercase ids and GUIDs in a config file may not be.
+BreakGlassUsers := {lower(Id) |
+    some Id in object.get(input, ["scuba_config", "BreakGlassAccounts"], [])
+    is_string(Id)
+}
+
+# Only user accounts can be break glass accounts, so a service principal member never qualifies.
+IsBreakGlassMember(Member) if {
+    Member.MemberType == "user"
+    lower(Member.Id) in BreakGlassUsers
+}
+
+# Members of a group assigned outside of PIM that are not break glass users.
+NonBreakGlassGroupMembers(Assignment) := {Member |
+    some Member in Assignment.GroupMembers
+    not IsBreakGlassMember(Member)
+}
+
+# An assignment outside of PIM is allowed when it is made directly to a break glass user.
+default IsBreakGlassAssignment(_) := false
+
+IsBreakGlassAssignment(Assignment) if {
+    object.get(Assignment, "PrincipalType", "user") == "user"
+    lower(Assignment.PrincipalId) in BreakGlassUsers
+}
+
+# An assignment outside of PIM is also allowed when it is made to a group with at least one member
+# and every member is a break glass user. A single other member makes the assignment a finding.
+IsBreakGlassAssignment(Assignment) if {
+    Assignment.PrincipalType == "group"
+    is_array(Assignment.GroupMembers)
+    count(Assignment.GroupMembers) > 0
+    count(NonBreakGlassGroupMembers(Assignment)) == 0
+}
+
+# Get all privileged roles with an assignment that does not have a start date,
+# unless the assignment only reaches break glass accounts
 RolesAssignedOutsidePim contains Role.DisplayName if {
     some Role in input.privileged_roles
-    NoStartAssignments := {is_null(X.StartDateTime) | some X in Role.Assignments}
-
-    Count(FilterArray(NoStartAssignments, true)) > 0
+    some Assignment in Role.Assignments
+    is_null(Assignment.StartDateTime)
+    not IsBreakGlassAssignment(Assignment)
 }
 
 # If you have the correct license & no roles without start date, pass

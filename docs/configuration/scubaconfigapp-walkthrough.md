@@ -224,6 +224,7 @@ These settings apply across all products and assessments:
 |---------|-------------|
 | Preferred DNS Resolvers | IP addresses of DNS resolvers for SPF/DKIM/DMARC lookups |
 | Skip DNS over HTTPS (DoH) | Check to disable DoH retry for failed DNS queries |
+| Break Glass Accounts | Object IDs of emergency access users. MS.AAD.7.5v1 does not report a role assignment made outside of PIM when it is made directly to one of these users, or to a group whose members are all of these users |
 
 1. Expand the **Global Settings** section using the toggle.
 2. Fill in any applicable values.

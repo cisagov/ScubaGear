@@ -322,4 +322,63 @@ PreferredDnsResolvers:
 
         Remove-Item -Path $TempFile -Force
     }
+
+    It "Should validate BreakGlassAccounts as a list of object IDs" {
+        $ValidYaml = @"
+ProductNames:
+  - aad
+M365Environment: commercial
+OrgName: Test Organization
+BreakGlassAccounts:
+  - 0b9d2c4e-6f1a-4a38-9d57-3c7e8a1f2b64
+  - 7e3f1a90-2d64-4c8b-b5a1-9f0c6d2e4a73
+"@
+
+        $TempFile = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(), '.yaml')
+        $ValidYaml | Set-Content -Path $TempFile
+
+        function global:ConvertFrom-Yaml {
+            @{
+                ProductNames=@('aad')
+                M365Environment='commercial'
+                OrgName='Test Organization'
+                BreakGlassAccounts=@('0b9d2c4e-6f1a-4a38-9d57-3c7e8a1f2b64', '7e3f1a90-2d64-4c8b-b5a1-9f0c6d2e4a73')
+            }
+        }
+
+        $ValidationResult = [ScubaConfig]::ValidateConfigFile($TempFile)
+        $ValidationResult.IsValid | Should -Be $True
+        $ValidationResult.Warnings | Should -Not -Match 'BreakGlassAccounts'
+
+        Remove-Item -Path $TempFile -Force
+    }
+
+    It "Should reject BreakGlassAccounts entries that are not object IDs" {
+        $InvalidYaml = @"
+ProductNames:
+  - aad
+M365Environment: commercial
+OrgName: Test Organization
+BreakGlassAccounts:
+  - breakglass@contoso.com
+"@
+
+        $TempFile = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(), '.yaml')
+        $InvalidYaml | Set-Content -Path $TempFile
+
+        function global:ConvertFrom-Yaml {
+            @{
+                ProductNames=@('aad')
+                M365Environment='commercial'
+                OrgName='Test Organization'
+                BreakGlassAccounts=@('breakglass@contoso.com')
+            }
+        }
+
+        $ValidationResult = [ScubaConfig]::ValidateConfigFile($TempFile)
+        $ValidationResult.IsValid | Should -Be $False
+        ($ValidationResult.ValidationErrors -join "`n") | Should -Match 'BreakGlassAccounts'
+
+        Remove-Item -Path $TempFile -Force
+    }
 }

@@ -71,6 +71,14 @@ OutReportName: BaselineReports
 # queries over DoH (using Cloudflare)
 # SkipDoH: true
 
+# Object IDs of the emergency access (break glass) user accounts in the tenant.
+# MS.AAD.7.5v1 does not report a role assignment made outside of PIM when it is made directly to one of
+# these users, or to a group whose members are all of these users. Any other user, group member, or
+# service principal with an assignment outside of PIM is still reported.
+# BreakGlassAccounts:
+#   - 0b9d2c4e-6f1a-4a38-9d57-3c7e8a1f2b64 # Example Break Glass User 1
+#   - 7e3f1a90-2d64-4c8b-b5a1-9f0c6d2e4a73 # Example Break Glass User 2
+
 # An anObject is equivalent to an array of objects in JSON.
 # This is an example of a custom variable that can be used in Rego policies.
 # AnObject:
@@ -308,3 +316,10 @@ PreferredDnsResolvers:
 # Use this parameter if you prefer ScubaGear not retry any failed DNS queries
 # over DoH (using Cloudflare).
 SkipDoH: true
+
+# Object IDs of the emergency access (break glass) user accounts in the tenant.
+# MS.AAD.7.5v1 does not report a role assignment made outside of PIM when it is made directly to one of
+# these users, or to a group whose members are all of these users.
+BreakGlassAccounts:
+  - 0b9d2c4e-6f1a-4a38-9d57-3c7e8a1f2b64 # Example Break Glass User 1
+  - 7e3f1a90-2d64-4c8b-b5a1-9f0c6d2e4a73 # Example Break Glass User 2

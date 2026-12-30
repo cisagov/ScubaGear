@@ -880,6 +880,79 @@ function GetConfigurationsForPimGroups{
     }
 }
 
+function AddPrincipalDetailsToNonPimAssignments {
+    <#
+    .SYNOPSIS
+        Adds the principal type, and the members of group principals, to role assignments made outside of PIM.
+    .DESCRIPTION
+        Assignments made outside of PIM have no start date. For those assignments this function adds a PrincipalType
+        note property (user, group, serviceprincipal, or unknown) and, for groups, a GroupMembers note property listing
+        the Id and MemberType of each direct member. GroupMembers is null when the members could not be read, so the
+        assignment is never treated as made only to known accounts. Role assignable groups cannot be nested, so direct
+        membership is the complete membership. The Rego policy for MS.AAD.7.5v1 uses this data to decide whether the
+        assignment only reaches the break glass accounts listed in the ScubaGear configuration.
+    .PARAMETER Assignments
+        The role assignment objects to annotate. Each object is updated in place.
+    .PARAMETER PrincipalCache
+        Hashtable, keyed by principal object id, used to avoid repeated Graph calls for a principal that holds several roles.
+    .PARAMETER M365Environment
+        The M365 environment to run against (for example commercial, gcc, gcchigh, or dod).
+    .FUNCTIONALITY
+        Internal
+    #>
+    param (
+        [AllowEmptyCollection()]
+        [array]
+        $Assignments,
+
+        [Parameter(Mandatory = $true)]
+        [hashtable]
+        $PrincipalCache,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({ $_ -in [ScubaConfig]::GetSupportedEnvironments() })]
+        [string]
+        $M365Environment
+    )
+
+    foreach ($Assignment in $Assignments) {
+        if ($null -ne $Assignment.StartDateTime -or [string]::IsNullOrEmpty($Assignment.PrincipalId)) {
+            continue
+        }
+
+        $PrincipalId = [string]$Assignment.PrincipalId
+        if (-not $PrincipalCache.ContainsKey($PrincipalId)) {
+            $Details = @{ PrincipalType = "unknown"; GroupMembers = $null }
+            try {
+                $DirectoryObject = Invoke-GraphDirectly -Commandlet "Get-MgBetaDirectoryObject" -M365Environment $M365Environment -id $PrincipalId
+                $PrincipalType = ([string]$DirectoryObject."@odata.type" -replace "#microsoft.graph.").ToLower()
+                if ($PrincipalType -in @("user", "group", "serviceprincipal")) {
+                    $Details.PrincipalType = $PrincipalType
+                }
+
+                if ($PrincipalType -eq "group") {
+                    $Members = (Invoke-GraphDirectly -Commandlet "Get-MgBetaGroupMember" -M365Environment $M365Environment -id $PrincipalId).Value
+                    $Details.GroupMembers = @($Members | ForEach-Object {
+                        [pscustomobject]@{
+                            Id         = $_.Id
+                            MemberType = ([string]$_."@odata.type" -replace "#microsoft.graph.").ToLower()
+                        }
+                    })
+                }
+            }
+            catch {
+                # The assignment is still reported by MS.AAD.7.5v1 because its principal could not be verified
+                Write-ScubaLog -Message "Unable to resolve principal $PrincipalId for an assignment outside of PIM: $($_.Exception.Message)" -Level Warning -Source "AddPrincipalDetailsToNonPimAssignments"
+            }
+            $PrincipalCache[$PrincipalId] = $Details
+        }
+
+        $Assignment | Add-Member -Name "PrincipalType" -Value $PrincipalCache[$PrincipalId].PrincipalType -MemberType NoteProperty -Force
+        $Assignment | Add-Member -Name "GroupMembers" -Value $PrincipalCache[$PrincipalId].GroupMembers -MemberType NoteProperty -Force
+    }
+}
+
 function GetConfigurationsForRoles{
     <#
     .SYNOPSIS
@@ -916,6 +989,8 @@ function GetConfigurationsForRoles{
     # Get all the configuration settings (aka rules) for all the roles in the tenant. API information is contained within the Permissions JSON file, however the filter is being defined here since ScubaGear uses this API in other areas that require a different filter.
     $RolePolicyAssignments = (Invoke-GraphDirectly -Commandlet "Get-MgBetaPolicyRoleManagementPolicyAssignment" -M365Environment $M365Environment -queryParams @{'$filter' = "scopeId eq '/' and scopeType eq 'DirectoryRole'"}).Value
 
+    $PrincipalCache = @{}
+
     foreach ($Role in $PrivilegedRoleArray) {
         $RolePolicies = @()
         $RoleTemplateId = $Role.RoleTemplateId
@@ -928,6 +1003,7 @@ function GetConfigurationsForRoles{
 
         # Get a list of the users / groups assigned to this role
         $RoleAssignments = @($AllRoleAssignments | Where-Object { $_.RoleDefinitionId -eq $RoleTemplateId })
+        AddPrincipalDetailsToNonPimAssignments -Assignments $RoleAssignments -PrincipalCache $PrincipalCache -M365Environment $M365Environment
 
         # Store the data that we retrieved in the Role object which is part of the privileged role array
         $Role | Add-Member -Name "Assignments" -Value $RoleAssignments -MemberType NoteProperty

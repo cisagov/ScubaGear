@@ -36,6 +36,7 @@ Describe -Tag 'Analyzer' -Name 'MS.AAD.7.4v1 privileged role assignments' {
 
         function New-RoleAssignmentResult {
             param(
+                [switch]$ReturnAnalysis,
                 $Raw,
                 [string]$Result = 'Fail',
                 [string]$Details = '3 role(s) that contain users with permanent active assignment: Global Administrator',
@@ -60,7 +61,55 @@ Describe -Tag 'Analyzer' -Name 'MS.AAD.7.4v1 privileged role assignments' {
             $json = (Copy-ScATestValue -Value $document -NullSentinel $sentinel | ConvertTo-Json -Depth 8).Replace(('"' + $sentinel + '"'), 'null')
             Set-Content -Path $resultsFile -Value $json -Encoding utf8
             $analysis = Invoke-ScubaConfigAnalysis -ResultsPath $resultsFile -Product aad @paths
+            if ($ReturnAnalysis) { return $analysis }
             @($analysis.Findings | Where-Object ControlId -EQ $ControlId)[0]
+        }
+
+        $script:ids = @{}
+        $index = 0
+        foreach ($name in 'BreakGlass', 'Synced', 'Member', 'Expiring', 'OtherRole', 'Sp', 'Group', 'Existing') {
+            $index++
+            $ids[$name] = "aaaaaaaa-0000-0000-0000-00000000000$index"
+        }
+
+        function New-BreakGlassRaw {
+            param($ScubaConfig)
+            $raw = @{
+                privileged_users = @{
+                    $ids.BreakGlass = @{ DisplayName = 'Emergency 1'; OnPremisesImmutableId = $null }
+                    $ids.Synced     = @{ DisplayName = "Synced`nAdmin"; OnPremisesImmutableId = 'abc' }
+                    $ids.Member     = @{ DisplayName = 'Group Member'; OnPremisesImmutableId = $null }
+                    $ids.Expiring   = @{ DisplayName = 'Admin'; OnPremisesImmutableId = $null }
+                    $ids.OtherRole  = @{ DisplayName = 'User Admin'; OnPremisesImmutableId = $null }
+                }
+                privileged_roles = @(
+                    @{
+                        DisplayName = 'Global Administrator'
+                        Assignments = @(
+                            @{ PrincipalId = $ids.Synced; StartDateTime = '2026-01-01T00:00:00Z'; EndDateTime = $null }
+                            @{ PrincipalId = $ids.BreakGlass; StartDateTime = $null; EndDateTime = $null; PrincipalType = 'user' }
+                            @{ PrincipalId = $ids.Expiring; StartDateTime = $null; EndDateTime = '2027-06-01T00:00:00Z' }
+                            @{ PrincipalId = $ids.Sp; StartDateTime = $null; EndDateTime = $null; PrincipalType = 'serviceprincipal' }
+                            @{ PrincipalId = $ids.Group; StartDateTime = $null; EndDateTime = $null; PrincipalType = 'group'
+                                GroupMembers = @(
+                                    @{ Id = $ids.Member; MemberType = 'user' }
+                                    @{ Id = $ids.Sp; MemberType = 'serviceprincipal' }
+                                ) }
+                        )
+                    }
+                    @{
+                        DisplayName = 'User Administrator'
+                        Assignments = @(@{ PrincipalId = $ids.OtherRole; EndDateTime = $null })
+                    }
+                )
+                conditional_access_policies = @(
+                    @{ State = 'enabled'; Conditions = @{ Users = @{ ExcludeUsers = @($ids.BreakGlass); ExcludeGroups = @() } } }
+                    @{ State = 'enabled'; Conditions = @{ Users = @{ ExcludeUsers = @($ids.BreakGlass); ExcludeGroups = @($ids.Group) } } }
+                    @{ State = 'disabled'; Conditions = @{ Users = @{ ExcludeUsers = @($ids.Synced); ExcludeGroups = @() } } }
+                )
+            }
+            if ($ScubaConfig) { $raw.scuba_config = $ScubaConfig }
+            $raw
         }
 
         function New-PrivilegedRaw {
@@ -182,6 +231,43 @@ Describe -Tag 'Analyzer' -Name 'MS.AAD.7.4v1 privileged role assignments' {
         $finding.RequiresAction | Should -Be 'REVIEW'
         $finding.ConfigAction | Should -Be 'REVIEW'
         $finding.RootCause | Should -Be 'Manual review required'
+    }
+
+    It 'ranks users with a permanent Global Administrator assignment as break glass candidates' {
+        $analysis = New-RoleAssignmentResult -Raw (New-BreakGlassRaw) -ReturnAnalysis
+        @($analysis.BreakGlassCandidates.Id) | Should -Be @($ids.BreakGlass, $ids.Member, $ids.Synced)
+        ($analysis.BreakGlassCandidates[0].Reasons -join '; ') | Should -Match 'excluded from 2 of 2.*cloud-only.*outside PIM.*name suggests'
+        ($analysis.BreakGlassCandidates[1].Reasons -join '; ') | Should -Match 'excluded from 1 of 2'
+        ($analysis.BreakGlassCandidates[2].Reasons -join '; ') | Should -Be 'synced from on-premises'
+    }
+
+    It 'only comments unconfirmed break glass candidates in the YAML' {
+        $analysis = New-RoleAssignmentResult -Raw (New-BreakGlassRaw) -ReturnAnalysis
+        $yaml = Get-ScubaAnalyzerConfigYaml -Analysis $analysis
+        $yaml | Should -Match "# BreakGlassAccounts:\r?\n#   - $($ids.BreakGlass)  # Emergency 1: excluded"
+        $yaml | Should -Match '# Synced Admin: synced'
+        (ConvertFrom-Yaml $yaml).Keys | Should -Not -Contain 'BreakGlassAccounts'
+    }
+
+    It 'writes confirmed accounts to BreakGlassAccounts and MS.AAD.7.4v1, keeping imported values' {
+        $config = @{
+            ProductNames = @('aad')
+            BreakGlassAccounts = @($ids.Existing)
+            Aad = @{ 'MS.AAD.7.4v1' = @{ RoleExclusions = @{ Users = @($ids.Existing); Groups = @($ids.Group) } } }
+        }
+        # A passing result has no 7.4v1 finding, so the imported exclusions are the only source to merge with.
+        foreach ($status in 'Fail', 'Pass') {
+            $analysis = New-RoleAssignmentResult -Raw (New-BreakGlassRaw -ScubaConfig $config) -Result $status -ReturnAnalysis
+            $yaml = Get-ScubaAnalyzerConfigYaml -Analysis $analysis -BreakGlassAccounts $ids.BreakGlass.ToUpper()
+            $parsed = ConvertFrom-Yaml $yaml
+            @($parsed.BreakGlassAccounts) | Should -Be @($ids.Existing, $ids.BreakGlass)
+            $exclusions = $parsed.Aad.'MS.AAD.7.4v1'.RoleExclusions
+            $exclusions.Users | Should -Contain $ids.Existing
+            $exclusions.Users | Should -Contain $ids.BreakGlass
+            @($exclusions.Groups) | Should -Contain $ids.Group
+            $yaml | Should -Not -Match "#   - $($ids.BreakGlass)"
+            @($analysis.ImportedConfig.BreakGlassAccounts) | Should -Be @($ids.Existing)
+        }
     }
 
     It 'offers RoleExclusions only when EndDateTime is JSON null, matching the Rego policy' {

@@ -180,6 +180,20 @@ policy includes all of them.
 The **Configuration YAML** tab assembles every control's exclusions into one ScubaGear
 configuration file.
 
+#### Break glass accounts
+
+Nothing in a tenant marks an account as break glass, so the analyzer only suggests candidates and
+never applies them. When a results file contains users with a permanent **Global Administrator**
+assignment (held directly, or through a group assigned outside of PIM), they are listed in a
+comment in the configuration, most likely first. The ranking considers exclusion from
+Conditional Access policies, whether the account is cloud-only, assignment outside of PIM, and the
+account name. Candidates are only available when analyzing a results file, not from a live scan.
+
+Add only real emergency access accounts to `BreakGlassAccounts` (used by MS.AAD.7.5v1). To do
+this, uncomment those lines in the exported file, or enter the object IDs under **Global Settings**
+in the ScubaConfig App. The analyzer lists every permanent assignment under the MS.AAD.7.4v1
+`RoleExclusions`, so also remove any entry there that you can't justify.
+
 When the analysis came from a results file, the file also includes the configuration that
 ScubaGear run used, so it is complete enough to run again as-is:
 

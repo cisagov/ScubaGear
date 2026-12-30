@@ -483,14 +483,16 @@
       "dataControlOutput": "GlobalSettingsData",
       "validationKeys": [
         "PreferredDnsResolvers",
-        "SkipDoH"
+        "SkipDoH",
+        "BreakGlassAccounts"
       ],
       "sectionControl": {
         "GlobalSettingsContainer": {
           "sectionName": "Global Settings",
           "fields": [
             "PreferredDnsResolvers",
-            "SkipDoH"
+            "SkipDoH",
+            "BreakGlassAccounts"
           ]
         }
       }
@@ -862,6 +864,21 @@
           "value": "PreferredDnsResolvers",
           "description": "Defines a list of preferred DNS resolvers",
           "valueType": "ipAddress",
+          "required": false
+        }
+      ]
+    },
+    "BreakGlassAccounts": {
+      "name": "Break Glass Accounts",
+      "value": "",
+      "description": "Emergency access user accounts that are allowed to hold a privileged role assignment outside of PIM. MS.AAD.7.5v1 does not report an assignment made directly to one of these users, or to a group whose members are all of these users. Any other user is still reported.",
+      "fields": [
+        {
+          "type": "array",
+          "name": "Enter break glass user object IDs:",
+          "value": "BreakGlassAccounts",
+          "description": "Object IDs of the emergency access user accounts",
+          "valueType": "guid",
           "required": false
         }
       ]

@@ -1,5 +1,11 @@
 
 :  # SCUBACONFIGAPPUI CHANGELOG
+## Unreleased - Break glass accounts global setting
+
+### Enhancements
+- Global Settings: added **Break Glass Accounts**, a list of user object IDs saved as the top-level `BreakGlassAccounts` key. MS.AAD.7.5v1 does not report a role assignment made outside of PIM when it is made directly to one of these users, or to a group whose members are all of these users. The list is imported from and exported to YAML like the other global settings and is validated as a GUID list.
+- Config Analyzer: suggests possible break glass accounts (users with a permanent Global Administrator assignment) as a comment in the generated YAML. The YAML builder can also add confirmed accounts to `BreakGlassAccounts` and to the MS.AAD.7.4v1 `RoleExclusions` users; there is no UI control for this yet.
+
 ## Unreleased - Config Analyzer MS.AAD.7.4v1 role assignment guidance
 
 ### Bug Fixes
