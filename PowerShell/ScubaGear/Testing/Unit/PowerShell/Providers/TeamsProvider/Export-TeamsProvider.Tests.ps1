@@ -41,6 +41,8 @@ InModuleScope -ModuleName ExportTeamsProvider {
             }
 
             Mock -ModuleName ExportTeamsProvider Import-Module {}
+            function Write-ScubaLog {throw 'this will be mocked'}
+            Mock -ModuleName ExportTeamsProvider Write-ScubaLog {}
 
             function Get-CommandTracker {}
             Mock -ModuleName ExportTeamsProvider Get-CommandTracker {
@@ -133,7 +135,9 @@ Describe -Tag 'ExportTeamsProvider' -Name 'Export-TeamsProvider M365Environment 
                 }
             }
 
+            Import-Module (Join-Path $PSScriptRoot '../../../../../Modules/Utility/ScubaLogging.psm1') -Function Write-ScubaLog
             Mock Import-Module {}
+            Mock Write-ScubaLog {}
             function Get-CommandTracker {}
             Mock Get-CommandTracker {
                 return [TeamsEnvironmentCommandTracker]::New()

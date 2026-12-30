@@ -48,7 +48,7 @@ function Export-SecuritySuiteProvider {
     $HelperFolderPath = Join-Path -Path $PSScriptRoot -ChildPath "ProviderHelpers"
     Import-Module (Join-Path -Path $HelperFolderPath -ChildPath "CommandTracker.psm1")
     Import-Module (Join-Path -Path $HelperFolderPath -ChildPath "EXORestHelper.psm1")
-    Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../Utility/ScubaLogging.psm1") -Function Trace-ScubaFunction
+    Import-Module (Join-Path -Path $PSScriptRoot -ChildPath "../Utility/ScubaLogging.psm1") -Function Trace-ScubaFunction, Write-ScubaLog
     $Tracker = Get-CommandTracker
 
     function Format-SecuritySuitePolicyTable {
@@ -112,10 +112,16 @@ function Export-SecuritySuiteProvider {
             return @($Result)
         }
         catch {
-            if (-not $SuppressWarning) {
-                Write-Warning "Error running ${CmdletName}: $($_.Exception.Message)`n$($_.ScriptStackTrace)"
+            Write-ScubaLog -Message "Provider command failed" -Level "Info" -Source "SecuritySuiteProvider" -Data @{
+                Command = $CmdletName
+                Endpoint = "Exchange Online"
+                Error = $_.Exception.Message
+                StackTrace = $_.ScriptStackTrace
             }
             $Tracker.AddUnSuccessfulCommand($CmdletName)
+            if (-not $SuppressWarning) {
+                Write-Warning "Provider command '$CmdletName' failed. See the debug log for details."
+            }
             return @()
         }
     }
@@ -137,9 +143,9 @@ function Export-SecuritySuiteProvider {
         # Commercial/GCC: EXO endpoint works (compliance rejects EXO-scoped tokens)
         $Endpoints = @()
         if ($HasComplianceEndpoint) {
-            $Endpoints += @{ Token = $ComplianceAccessToken; Endpoint = $ComplianceApiEndpoint }
+            $Endpoints += @{ Token = $ComplianceAccessToken; Endpoint = $ComplianceApiEndpoint; Name = "Security & Compliance" }
         }
-        $Endpoints += @{ Token = $AccessToken; Endpoint = $ApiEndpoint }
+        $Endpoints += @{ Token = $AccessToken; Endpoint = $ApiEndpoint; Name = "Exchange Online" }
 
         foreach ($ep in $Endpoints) {
             try {
@@ -150,14 +156,19 @@ function Export-SecuritySuiteProvider {
                 return @($Result)
             }
             catch {
-                # Try next endpoint
+                Write-ScubaLog -Message "Provider command failed" -Level "Info" -Source "SecuritySuiteProvider" -Data @{
+                    Command = $CmdletName
+                    Endpoint = $ep.Name
+                    Error = $_.Exception.Message
+                    StackTrace = $_.ScriptStackTrace
+                }
                 continue
             }
         }
 
         # All endpoints failed
         if (-not $SuppressWarning) {
-            Write-Warning "Error running ${CmdletName}: all endpoints failed."
+            Write-Warning "Provider command '$CmdletName' failed on all endpoints. See the debug log for details."
         }
         $Tracker.AddUnSuccessfulCommand($CmdletName)
         return @()

@@ -4,7 +4,8 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Connection/Connection.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Permissions/PermissionsHelper.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Utility/Utility.psm1') -Force
-    Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Utility/ScubaLogging.psm1') -Force
+    # Keep the logger instance shared with previously loaded modules.
+    Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Utility/ScubaLogging.psm1')
     Import-Module (Join-Path $PSScriptRoot '../../../../Modules/Providers/ProviderHelpers/EXORestHelper.psm1') -Force
 }
 
