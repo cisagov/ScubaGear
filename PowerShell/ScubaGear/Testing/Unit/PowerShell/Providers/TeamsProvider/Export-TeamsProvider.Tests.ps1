@@ -135,7 +135,9 @@ Describe -Tag 'ExportTeamsProvider' -Name 'Export-TeamsProvider M365Environment 
                 }
             }
 
+            Import-Module (Join-Path $PSScriptRoot '../../../../../Modules/Utility/ScubaLogging.psm1') -Function Write-ScubaLog
             Mock Import-Module {}
+            Mock Write-ScubaLog {}
             function Get-CommandTracker {}
             Mock Get-CommandTracker {
                 return [TeamsEnvironmentCommandTracker]::New()
