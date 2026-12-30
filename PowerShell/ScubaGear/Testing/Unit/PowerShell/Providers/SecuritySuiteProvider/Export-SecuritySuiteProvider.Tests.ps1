@@ -47,8 +47,11 @@ InModuleScope -ModuleName ExportSecuritySuiteProvider {
             }
 
             function Get-CommandTracker {}
-            function Invoke-EXORestMethod { param($CmdletName, $ApiEndpoint, $AccessToken) }
-            function Write-ScubaLog { param($Message, $Level, $Source, $Data) }
+            # The provider imports these at run time, but Import-Module is mocked below
+            $ModulesPath = Join-Path -Path $PSScriptRoot -ChildPath '../../../../../Modules'
+            Import-Module (Join-Path -Path $ModulesPath -ChildPath 'Providers/ProviderHelpers/EXORestHelper.psm1') -Function Invoke-EXORestMethod
+            Import-Module (Join-Path -Path $ModulesPath -ChildPath 'Utility/ScubaLogging.psm1') -Function Write-ScubaLog
+
             function Trace-ScubaFunction {
                 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
                 param($FunctionName, $Parameters, [scriptblock]$ScriptBlock, $LogReturnValue, $LogErrors)
@@ -56,6 +59,7 @@ InModuleScope -ModuleName ExportSecuritySuiteProvider {
             }
 
             Mock -ModuleName ExportSecuritySuiteProvider Import-Module {}
+            Mock -ModuleName ExportSecuritySuiteProvider Write-ScubaLog {}
             Mock -ModuleName ExportSecuritySuiteProvider Get-CommandTracker {
                 return [MockCommandTracker]::New()
             }
