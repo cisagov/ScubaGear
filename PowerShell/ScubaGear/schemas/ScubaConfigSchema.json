@@ -27,7 +27,8 @@
       "Verbose",
       "Debug",
       "ScubaGitHubUrl",
-      "IndividualReportFolderName"
+      "IndividualReportFolderName",
+      "PowerBISecurityGroupName"
       ],
 
     "policyExclusionMappings": {

@@ -2414,7 +2414,7 @@ tests contains {
 
 # Object ids of the break glass accounts from the global BreakGlassAccounts setting in the config file.
 # Compared in lowercase because Graph returns lowercase ids and GUIDs in a config file may not be.
-BreakGlassUsers := {lower(Id) |
+BreakGlassUsers contains lower(Id) if {
     some Id in object.get(input, ["scuba_config", "BreakGlassAccounts"], [])
     is_string(Id)
 }

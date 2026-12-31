@@ -246,7 +246,7 @@ Describe -Tag 'Analyzer' -Name 'MS.AAD.7.4v1 privileged role assignments' {
         $yaml = Get-ScubaAnalyzerConfigYaml -Analysis $analysis
         $yaml | Should -Match "# BreakGlassAccounts:\r?\n#   - $($ids.BreakGlass)  # Emergency 1: excluded"
         $yaml | Should -Match '# Synced Admin: synced'
-        (ConvertFrom-Yaml $yaml).Keys | Should -Not -Contain 'BreakGlassAccounts'
+        $yaml | Should -Not -Match '(?m)^BreakGlassAccounts:'
     }
 
     It 'writes confirmed accounts to BreakGlassAccounts and MS.AAD.7.4v1, keeping imported values' {
@@ -259,12 +259,13 @@ Describe -Tag 'Analyzer' -Name 'MS.AAD.7.4v1 privileged role assignments' {
         foreach ($status in 'Fail', 'Pass') {
             $analysis = New-RoleAssignmentResult -Raw (New-BreakGlassRaw -ScubaConfig $config) -Result $status -ReturnAnalysis
             $yaml = Get-ScubaAnalyzerConfigYaml -Analysis $analysis -BreakGlassAccounts $ids.BreakGlass.ToUpper()
-            $parsed = ConvertFrom-Yaml $yaml
-            @($parsed.BreakGlassAccounts) | Should -Be @($ids.Existing, $ids.BreakGlass)
-            $exclusions = $parsed.Aad.'MS.AAD.7.4v1'.RoleExclusions
-            $exclusions.Users | Should -Contain $ids.Existing
-            $exclusions.Users | Should -Contain $ids.BreakGlass
-            @($exclusions.Groups) | Should -Contain $ids.Group
+            # Matched as text because other test files leave a fake global ConvertFrom-Yaml behind.
+            $yaml | Should -Match "(?m)^BreakGlassAccounts:\r?\n  - $($ids.Existing).*\r?\n  - $($ids.BreakGlass)"
+            $exclusions = [regex]::Match($yaml, '(?m)^  MS\.AAD\.7\.4v1:\r?\n(    .*\r?\n)+').Value
+            $users = [regex]::Match($exclusions, '(?m)^      Users:\r?\n(        - .*\r?\n)+').Value
+            $users | Should -Match $ids.Existing
+            $users | Should -Match $ids.BreakGlass
+            [regex]::Match($exclusions, '(?m)^      Groups:\r?\n(        - .*\r?\n)+').Value | Should -Match $ids.Group
             $yaml | Should -Not -Match "#   - $($ids.BreakGlass)"
             @($analysis.ImportedConfig.BreakGlassAccounts) | Should -Be @($ids.Existing)
         }
