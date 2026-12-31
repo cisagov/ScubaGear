@@ -1129,7 +1129,8 @@ Provisioning users to highly privileged roles SHALL NOT occur outside of a PAM s
 
 <!--Policy: MS.AAD.7.5v1; Criticality: SHALL -->
 - _Rationale:_ Provisioning users to privileged roles within a PAM system enables enforcement of numerous privileged access policies and monitoring. If privileged users are assigned directly to roles in the M365 admin center or via PowerShell outside of the context of a PAM system, a significant set of critical security capabilities are bypassed.
-- _Last modified:_ June 2023
+- _Last modified:_ January 2027
+- _Note:_ Emergency access (break glass) user accounts listed under `BreakGlassAccounts` in the [configuration file](../../../docs/configuration/configuration.md#break-glass-accounts) are exempt from this policy. A role assigned to a group outside of a PAM system is exempt only if the group has at least one active member and all of its active members are listed accounts.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2
 - _MITRE ATT&CK TTP Mapping:_
   - [T1651: Cloud Administration Command](https://attack.mitre.org/techniques/T1651/)
