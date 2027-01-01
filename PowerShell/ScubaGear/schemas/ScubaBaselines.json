@@ -803,7 +803,7 @@
         "implementation": "1. In **Microsoft Entra admin center**, click **Authentication methods**\n2. Click on the **SMS**, **voice call**, and **email OTP** authentication methods and disable each of them. Their statuses should be **Enabled > No** on the **Authentication methods > Policies** page.",
         "mitreMapping": [
           {
-            "Name": "T1621: Multifactor Authentication Request Generation",
+            "Name": "T1621: Multi-Factor Authentication Request Generation",
             "Url": "https://attack.mitre.org/techniques/T1621/"
           },
           {
@@ -1248,12 +1248,8 @@
         "implementation": "Follow the configuration instructions unique to the products and integration patterns at your organization to send the security logs to the security operations center for monitoring.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
-          },
-          {
-            "Name": "T1562.008: Disable or Modify Cloud Logs",
-            "Url": "https://attack.mitre.org/techniques/T1562/008/"
+            "Name": "T1685.002: Disable or Modify Cloud Log",
+            "Url": "https://attack.mitre.org/techniques/T1685/002/"
           }
         ],
         "resources": [
@@ -2447,7 +2443,7 @@
             "Url": "https://attack.mitre.org/techniques/T1078/"
           },
           {
-            "Name": "T1078.004: Cloud Account",
+            "Name": "T1078.004: Cloud Accounts",
             "Url": "https://attack.mitre.org/techniques/T1078/004/"
           }
         ],
@@ -2557,8 +2553,8 @@
         "implementation": "First, identify any approved senders specific to your agency, e.g., any on-premises mail servers. SPF allows you to indicate approved senders by IP address or CIDR range. However, note that SPF allows you to [include](https://www.rfc-editor.org/rfc/rfc7208#section-5.2) the IP addresses indicated by a separate SPF policy, referred to by domain name. See [External DNS records required for SPF](https://learn.microsoft.com/en-us/microsoft-365/enterprise/external-domain-name-system-records?view=o365-worldwide#external-dns-records-required-for-spf) for inclusions required for M365 to send email on behalf of your domain.\n\nSPF is not configured through the Exchange admin center but rather via\nDNS records hosted by the agency's domain. The exact steps needed\nto set up SPF varies from agency to agency. See [Add or edit an SPF TXT record to help prevent email spam (Outlook, Exchange Online) \\| Microsoft Learn](https://learn.microsoft.com/en-us/microsoft-365/admin/get-help-with-domains/create-dns-records-at-any-dns-hosting-provider?view=o365-worldwide#add-or-edit-an-spf-txt-record-to-help-prevent-email-spam-outlook-exchange-online) for more details.\n\nTo test your SPF configuration, consider using a web-based tool, such as\nthose listed under [How can I validate SPF records for my domain? \\| Microsoft Learn](https://learn.microsoft.com/en-us/microsoft-365/admin/setup/domains-faq?view=o365-worldwide#how-can-i-validate-spf-records-for-my-domain).\nAdditionally, SPF records can be requested using the\nPowerShell tool `Resolve-DnsName`. For example:\n\n```\nResolve-DnsName example.onmicrosoft.com txt\n```\n\nIf SPF is configured, you will see a response resembling `v=spf1 include:spf.protection.outlook.com -all`\nreturned. The contents of the SPF\npolicy may vary by agency. In this example, the SPF policy indicates\nthe IP addresses listed by the policy for \"spf.protection.outlook.com\" are\nthe only approved senders for \"example.onmicrosoft.com.\" These IPs can be determined\nvia an additional SPF lookup, this time for \"spf.protection.outlook.com.\" Ensure the IP addresses listed as approved senders for your domain are correct. Additionally, ensure that each policy either ends in `-all` or `~all`, or [redirects](https://www.rfc-editor.org/rfc/rfc7208#section-6.1) to one that does. This directive indicates that all IPs that don't match the policy should fail. See [SPF TXT record syntax for Microsoft 365 \\| Microsoft Learn](https://learn.microsoft.com/en-us/microsoft-365/security/office-365-security/email-authentication-anti-spoofing?view=o365-worldwide#spf-txt-record-syntax-for-microsoft-365) for a more in-depth discussion\nof SPF record syntax.",
         "mitreMapping": [
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           },
           {
             "Name": "T1566: Phishing",
@@ -2622,8 +2618,8 @@
             "Url": "https://attack.mitre.org/techniques/T1598/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           },
           {
             "Name": "T1566: Phishing",
@@ -2686,8 +2682,8 @@
             "Url": "https://attack.mitre.org/techniques/T1598/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           },
           {
             "Name": "T1566: Phishing",
@@ -2755,8 +2751,8 @@
             "Url": "https://attack.mitre.org/techniques/T1598/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           },
           {
             "Name": "T1566: Phishing",
@@ -2823,8 +2819,8 @@
         "implementation": "See [MS.EXO.4.1v1 Instructions](#msexo41v1-instructions) for an overview of how to publish and check a DMARC record. Ensure the record published includes <reports@dmarc.cyber.dhs.gov>\nas one of the emails for the RUA field.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
+            "Name": "T1685: Disable or Modify Tools",
+            "Url": "https://attack.mitre.org/techniques/T1685/"
           }
         ],
         "resources": [
@@ -2884,8 +2880,8 @@
         "implementation": "See [MS.EXO.4.1v1 Instructions](#msexo41v1-instructions) for an overview of how to publish and check a DMARC record. Ensure the record published includes:\n- A point of contact specific to your agency in the RUA field.\n- <reports@dmarc.cyber.dhs.gov> as one of the emails in the RUA field.\n- One or more agency-defined points of contact in the RUF field.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
+            "Name": "T1685: Disable or Modify Tools",
+            "Url": "https://attack.mitre.org/techniques/T1685/"
           }
         ],
         "resources": [
@@ -3148,12 +3144,8 @@
             "Url": "https://attack.mitre.org/techniques/T1098/002/"
           },
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
-          },
-          {
-            "Name": "T1562.008: Disable or Modify Cloud Logs",
-            "Url": "https://attack.mitre.org/techniques/T1562/008/"
+            "Name": "T1685.002: Disable or Modify Cloud Log",
+            "Url": "https://attack.mitre.org/techniques/T1685/002/"
           },
           {
             "Name": "T1586: Compromise Accounts",
@@ -3595,7 +3587,7 @@
             "Url": "https://attack.mitre.org/techniques/T1213/"
           },
           {
-            "Name": "T1213.002: SharePoint",
+            "Name": "T1213.002: Sharepoint",
             "Url": "https://attack.mitre.org/techniques/T1213/002/"
           },
           {
@@ -4265,8 +4257,8 @@
             "Url": "https://attack.mitre.org/techniques/T1566/002/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           }
         ],
         "resources": [
@@ -4325,8 +4317,8 @@
             "Url": "https://attack.mitre.org/techniques/T1566/002/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           }
         ],
         "resources": [
@@ -4380,8 +4372,8 @@
             "Url": "https://attack.mitre.org/techniques/T1566/002/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           }
         ],
         "resources": [
@@ -4432,8 +4424,8 @@
             "Url": "https://attack.mitre.org/techniques/T1566/"
           },
           {
-            "Name": "T1656: Impersonation",
-            "Url": "https://attack.mitre.org/techniques/T1656/"
+            "Name": "T1684.001: Impersonation",
+            "Url": "https://attack.mitre.org/techniques/T1684/001/"
           }
         ],
         "resources": [
@@ -4777,12 +4769,8 @@
         "implementation": "1. Sign in to **Microsoft 365 Defender**.\n\n2. Under **Email & collaboration**, select **Policies & rules**.\n\n3. Select **Alert policy**.\n\n4. Select the checkbox next to each alert to enable, as determined by the\n   agency and at a minimum the following:\n\n   a. **Suspicious email sending patterns detected.**\n\n   b. **Suspicious connector activity.**\n\n   c. **Suspicious Email Forwarding Activity.**\n\n   d. **Messages have been delayed.**\n\n   e. **Tenant restricted from sending unprovisioned email.**\n\n   f. **Tenant restricted from sending email.**\n\n   g. **A potentially malicious URL click was detected.**\n\n5. Click the pencil icon from the top menu.\n\n6. Select the **Enable selected policies** action from the **Bulk actions**\n   menu.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
-          },
-          {
-            "Name": "T1562.006: Indicator Blocking",
-            "Url": "https://attack.mitre.org/techniques/T1562/006/"
+            "Name": "T1685: Disable or Modify Tools",
+            "Url": "https://attack.mitre.org/techniques/T1685/"
           }
         ],
         "resources": [
@@ -4821,12 +4809,8 @@
         "implementation": "For each enabled alert, to add one or more email recipients:\n\n1. Sign in to **Microsoft 365 Defender**.\n\n2. Under **Email & collaboration**, select **Policies & rules**.\n\n3. Select **Alert Policy**.\n\n4. Click the alert policy to modify.\n\n5. Click the pencil icon next to **Set your recipients**.\n\n6. Check the **Opt-In for email notifications** box.\n\n7. Add one or more email addresses to the **Email recipients** text box.\n\n8. Click **Next**.\n\n9. On the **Review** page, click **Submit** to save the notification settings.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
-          },
-          {
-            "Name": "T1562.006: Indicator Blocking",
-            "Url": "https://attack.mitre.org/techniques/T1562/006/"
+            "Name": "T1685: Disable or Modify Tools",
+            "Url": "https://attack.mitre.org/techniques/T1685/"
           }
         ],
         "resources": [
@@ -4860,12 +4844,8 @@
         "implementation": "To enable auditing via the **Microsoft Purview portal**:\n\n1. Sign in to the **Microsoft Purview portal**.\n\n2. Under **Solutions**, select **Audit**.\n\n3. If auditing is not enabled, a banner is displayed to notify the\nadministrator to start recording user and administrator activity.\n\n4. Click the **Start recording user and admin activity**.",
         "mitreMapping": [
           {
-            "Name": "T1562: Impair Defenses",
-            "Url": "https://attack.mitre.org/techniques/T1562/"
-          },
-          {
-            "Name": "T1562.008: Disable or Modify Cloud Logs",
-            "Url": "https://attack.mitre.org/techniques/T1562/008/"
+            "Name": "T1685.002: Disable or Modify Cloud Log",
+            "Url": "https://attack.mitre.org/techniques/T1685/002/"
           }
         ],
         "resources": [
@@ -5295,7 +5275,7 @@
             "Url": "https://attack.mitre.org/techniques/T1213/"
           },
           {
-            "Name": "T1213.002: SharePoint",
+            "Name": "T1213.002: Sharepoint",
             "Url": "https://attack.mitre.org/techniques/T1213/002/"
           }
         ],
@@ -5347,7 +5327,7 @@
             "Url": "https://attack.mitre.org/techniques/T1213/"
           },
           {
-            "Name": "T1213.002: SharePoint",
+            "Name": "T1213.002: Sharepoint",
             "Url": "https://attack.mitre.org/techniques/T1213/002/"
           },
           {
@@ -5407,7 +5387,7 @@
             "Url": "https://attack.mitre.org/techniques/T1213/"
           },
           {
-            "Name": "T1213.002: SharePoint",
+            "Name": "T1213.002: Sharepoint",
             "Url": "https://attack.mitre.org/techniques/T1213/002/"
           },
           {
@@ -5463,7 +5443,7 @@
             "Url": "https://attack.mitre.org/techniques/T1213/"
           },
           {
-            "Name": "T1213.002: SharePoint",
+            "Name": "T1213.002: Sharepoint",
             "Url": "https://attack.mitre.org/techniques/T1213/002/"
           },
           {

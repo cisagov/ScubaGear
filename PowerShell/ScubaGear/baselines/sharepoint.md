@@ -52,7 +52,7 @@ External sharing for SharePoint SHALL be limited to "Existing guests" or "Only p
 - _MITRE ATT&CK TTP Mapping:_
   - [T1048: Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/)
   - [T1213: Data from Information Repositories](https://attack.mitre.org/techniques/T1213/)
-    - [T1213.002: SharePoint](https://attack.mitre.org/techniques/T1213/002/)
+    - [T1213.002: Sharepoint](https://attack.mitre.org/techniques/T1213/002/)
 
 #### MS.SHAREPOINT.1.2v1
 External sharing for OneDrive SHALL be limited to "Existing guests" or "Only people in your organization."
@@ -67,7 +67,7 @@ External sharing for OneDrive SHALL be limited to "Existing guests" or "Only peo
 - _MITRE ATT&CK TTP Mapping:_
   - [T1048: Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/)
   - [T1213: Data from Information Repositories](https://attack.mitre.org/techniques/T1213/)
-    - [T1213.002: SharePoint](https://attack.mitre.org/techniques/T1213/002/)
+    - [T1213.002: Sharepoint](https://attack.mitre.org/techniques/T1213/002/)
   - [T1530: Data from Cloud Storage](https://attack.mitre.org/techniques/T1530/)
 
 #### MS.SHAREPOINT.1.3v1
@@ -85,7 +85,7 @@ External sharing SHALL be restricted to approved external domains and/or users i
 - _MITRE ATT&CK TTP Mapping:_
   - [T1048: Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/)
   - [T1213: Data from Information Repositories](https://attack.mitre.org/techniques/T1213/)
-    - [T1213.002: SharePoint](https://attack.mitre.org/techniques/T1213/002/)
+    - [T1213.002: Sharepoint](https://attack.mitre.org/techniques/T1213/002/)
   - [T1530: Data from Cloud Storage](https://attack.mitre.org/techniques/T1530/)
 
 
@@ -163,7 +163,7 @@ File and folder default sharing scope SHALL be set to "Specific people (only the
 - _MITRE ATT&CK TTP Mapping:_
   - [T1048: Exfiltration Over Alternative Protocol](https://attack.mitre.org/techniques/T1048/)
   - [T1213: Data from Information Repositories](https://attack.mitre.org/techniques/T1213/)
-    - [T1213.002: SharePoint](https://attack.mitre.org/techniques/T1213/002/)
+    - [T1213.002: Sharepoint](https://attack.mitre.org/techniques/T1213/002/)
   - [T1565: Data Manipulation](https://attack.mitre.org/techniques/T1565/)
     - [T1565.001: Stored Data Manipulation](https://attack.mitre.org/techniques/T1565/001/)
 

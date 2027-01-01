@@ -297,7 +297,7 @@ this risk.
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
     - [T1566.001: Spearphishing Attachment](https://attack.mitre.org/techniques/T1566/001/)
     - [T1566.002: Spearphishing Link](https://attack.mitre.org/techniques/T1566/002/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
 
 #### MS.SECURITYSUITE.2.2v1
 Domain impersonation protection SHOULD be enabled for domains owned by the agency.
@@ -313,7 +313,7 @@ reduces the risk of a user being deceived by a look-alike domain.
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
     - [T1566.001: Spearphishing Attachment](https://attack.mitre.org/techniques/T1566/001/)
     - [T1566.002: Spearphishing Link](https://attack.mitre.org/techniques/T1566/002/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
 
 #### MS.SECURITYSUITE.2.3v1
 Domain impersonation protection SHOULD be added for key suppliers and partners.
@@ -330,7 +330,7 @@ Domain impersonation protection SHOULD be added for key suppliers and partners.
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
     - [T1566.001: Spearphishing Attachment](https://attack.mitre.org/techniques/T1566/001/)
     - [T1566.002: Spearphishing Link](https://attack.mitre.org/techniques/T1566/002/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
 
 #### MS.SECURITYSUITE.2.4v1
 User warnings, comparable to the user safety tips included with EOP, SHOULD be displayed.
@@ -346,7 +346,7 @@ successful phishing attempts.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AT-2b, SI-8
 - _MITRE ATT&CK TTP Mapping:_
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
 
 ### Resources
 
@@ -749,8 +749,7 @@ At a minimum, the following alerts SHALL be enabled:
 - _Last modified:_ March 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-4(5)
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
-    - [T1562.006: Indicator Blocking](https://attack.mitre.org/techniques/T1562/006/)
+  - [T1685: Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/)
 
 #### MS.SECURITYSUITE.4.2v1
 The alerts SHOULD be sent to a monitored address or incorporated into a Security Information and Event Management (SIEM).
@@ -762,8 +761,7 @@ The alerts SHOULD be sent to a monitored address or incorporated into a Security
 - _Last modified:_ March 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-4(5)
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
-    - [T1562.006: Indicator Blocking](https://attack.mitre.org/techniques/T1562/006/)
+  - [T1685: Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/)
 
 ### Resources
 
@@ -851,8 +849,7 @@ Unified audit logging SHALL be enabled.
 - _Last modified:_ March 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AU-12
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
-    - [T1562.008: Disable or Modify Cloud Logs](https://attack.mitre.org/techniques/T1562/008/)
+  - [T1685.002: Disable or Modify Cloud Log](https://attack.mitre.org/techniques/T1685/002/)
 
 #### MS.SECURITYSUITE.5.2v1
 Audit logs SHALL be retained and searchable for a minimum of 3 months and retrievable for a minimum of 12 months.
@@ -1332,7 +1329,7 @@ Users SHOULD be subjected to anti-spam message limits.
 - _Last modified:_ October 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-8
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1586.002: Compromise Accounts: Email Accounts](https://attack.mitre.org/techniques/T1586/002/)
+  - [T1586.002: Email Accounts](https://attack.mitre.org/techniques/T1586/002/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 #### MS.SECURITYSUITE.9.2v1
@@ -1345,7 +1342,7 @@ Administrators SHOULD be notified when users have exceeded outbound spam limits.
 - _Last modified:_ October 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-8
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1586.002: Compromise Accounts: Email Accounts](https://attack.mitre.org/techniques/T1586/002/)
+  - [T1586.002: Email Accounts](https://attack.mitre.org/techniques/T1586/002/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 ### Resources
