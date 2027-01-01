@@ -504,7 +504,7 @@ The authentication methods of short message service (SMS), voice call, and email
 - _Last modified:_ February 2026
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ CM-7b, IA-5c
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1621: Multifactor Authentication Request Generation](https://attack.mitre.org/techniques/T1621/)
+  - [T1621: Multi-Factor Authentication Request Generation](https://attack.mitre.org/techniques/T1621/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
     - [T1566.002: Spearphishing Link](https://attack.mitre.org/techniques/T1566/002/)
 
@@ -743,8 +743,7 @@ Security logs SHALL be sent to the agency's security operations center for monit
 - _Note:_ Agencies can benefit from security detection capabilities offered by CISA’s Cloud Log Aggregation Warehouse (CLAW) system. Agencies are encouraged to send the logs to CLAW. Contact CISA at [cyberliaison@cisa.dhs.gov](mailto:cyberliaison@cisa.dhs.gov) to request integration instructions.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AU-4
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
-    - [T1562.008: Disable or Modify Cloud Logs](https://attack.mitre.org/techniques/T1562/008/)
+  - [T1685.002: Disable or Modify Cloud Log](https://attack.mitre.org/techniques/T1685/002/)
 
 ### Resources
 
@@ -1441,7 +1440,7 @@ Risky AI agents SHALL be blocked.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-3, AC-6, CM-7(4)
 - _MITRE ATT&CK TTP Mapping:_
   - [T1078: Valid Accounts](https://attack.mitre.org/techniques/T1078/)
-    - [T1078.004: Cloud Account](https://attack.mitre.org/techniques/T1078/004/)
+    - [T1078.004: Cloud Accounts](https://attack.mitre.org/techniques/T1078/004/)
 
 ### Resources
 

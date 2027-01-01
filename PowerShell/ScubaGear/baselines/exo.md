@@ -143,7 +143,7 @@ agency, facilitating phishing attacks. Publishing an SPF policy for each agency 
 - _Note:_ SPF defines two different "fail" mechanisms: fail (indicated by `-`, sometimes referred to as hardfail) and softfail (indicated by `~`). Either hardfail or softfail may be used to comply with this baseline policy.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ AC-2d
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 
@@ -216,7 +216,7 @@ recipients to detect spoofed emails and verify the integrity of email content.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SC-8
 - _MITRE ATT&CK TTP Mapping:_
   - [T1598: Phishing for Information](https://attack.mitre.org/techniques/T1598/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 ### Resources
@@ -273,7 +273,7 @@ second-level domain protects the second-level domains and all subdomains.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-8
 - _MITRE ATT&CK TTP Mapping:_
   - [T1598: Phishing for Information](https://attack.mitre.org/techniques/T1598/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 #### MS.EXO.4.2v1
@@ -291,7 +291,7 @@ for FCEB agencies.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-8
 - _MITRE ATT&CK TTP Mapping:_
   - [T1598: Phishing for Information](https://attack.mitre.org/techniques/T1598/)
-  - [T1656: Impersonation](https://attack.mitre.org/techniques/T1656/)
+  - [T1684.001: Impersonation](https://attack.mitre.org/techniques/T1684/001/)
   - [T1566: Phishing](https://attack.mitre.org/techniques/T1566/)
 
 #### MS.EXO.4.3v1
@@ -310,7 +310,7 @@ Including <reports@dmarc.cyber.dhs.gov> as a point of contact for these reports 
           include this email address in their DMARC record.
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-4(5)
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
+  - [T1685: Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/)
 
 #### MS.EXO.4.4v1
 An agency point of contact SHOULD be included for aggregate and failure reports.
@@ -326,7 +326,7 @@ to spoof their domains.
 - _Last modified:_ June 2023
 - _NIST SP 800-53 Rev. 5 FedRAMP High Baseline Mapping:_ SI-4(5)
 - _MITRE ATT&CK TTP Mapping:_
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
+  - [T1685: Disable or Modify Tools](https://attack.mitre.org/techniques/T1685/)
 
 ### Resources
 
@@ -616,8 +616,7 @@ Mailbox auditing SHALL be enabled.
     - [T1070.008: Clear Mailbox Data](https://attack.mitre.org/techniques/T1070/008/)
   - [T1098: Account Manipulation](https://attack.mitre.org/techniques/T1098/)
     - [T1098.002: Additional Email Delegate Permissions](https://attack.mitre.org/techniques/T1098/002/)
-  - [T1562: Impair Defenses](https://attack.mitre.org/techniques/T1562/)
-    - [T1562.008: Disable or Modify Cloud Logs](https://attack.mitre.org/techniques/T1562/008/)
+  - [T1685.002: Disable or Modify Cloud Log](https://attack.mitre.org/techniques/T1685/002/)
   - [T1586: Compromise Accounts](https://attack.mitre.org/techniques/T1586/)
     - [T1586.002: Email Accounts](https://attack.mitre.org/techniques/T1586/002/)
   - [T1564: Hide Artifacts](https://attack.mitre.org/techniques/T1564/)
