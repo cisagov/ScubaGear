@@ -227,24 +227,28 @@ function Invoke-SCuBA {
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutFolderName', $_) })]
         [string]
         $OutFolderName = [ScubaConfig]::ScubaDefault('DefaultOutFolderName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutProviderFileName', $_) })]
         [string]
         $OutProviderFileName = [ScubaConfig]::ScubaDefault('DefaultOutProviderFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutRegoFileName', $_) })]
         [string]
         $OutRegoFileName = [ScubaConfig]::ScubaDefault('DefaultOutRegoFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutReportName', $_) })]
         [string]
         $OutReportName = [ScubaConfig]::ScubaDefault('DefaultOutReportName'),
 
@@ -257,18 +261,21 @@ function Invoke-SCuBA {
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutJsonFileName', $_) })]
         [string]
         $OutJsonFileName = [ScubaConfig]::ScubaDefault('DefaultOutJsonFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutCsvFileName', $_) })]
         [string]
         $OutCsvFileName = [ScubaConfig]::ScubaDefault('DefaultOutCsvFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Configuration')]
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutActionPlanFileName', $_) })]
         [string]
         $OutActionPlanFileName = [ScubaConfig]::ScubaDefault('DefaultOutActionPlanFileName'),
 
@@ -2607,16 +2614,19 @@ function Invoke-SCuBACached {
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutProviderFileName', $_) })]
         [string]
         $OutProviderFileName = [ScubaConfig]::ScubaDefault('DefaultOutProviderFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutRegoFileName', $_) })]
         [string]
         $OutRegoFileName = [ScubaConfig]::ScubaDefault('DefaultOutRegoFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutReportName', $_) })]
         [string]
         $OutReportName = [ScubaConfig]::ScubaDefault('DefaultOutReportName'),
 
@@ -2627,16 +2637,19 @@ function Invoke-SCuBACached {
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutJsonFileName', $_) })]
         [string]
         $OutJsonFileName = [ScubaConfig]::ScubaDefault('DefaultOutJsonFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutCsvFileName', $_) })]
         [string]
         $OutCsvFileName = [ScubaConfig]::ScubaDefault('DefaultOutCsvFileName'),
 
         [Parameter(Mandatory = $false, ParameterSetName = 'Report')]
         [ValidateNotNullOrEmpty()]
+        [ValidateScript({ [ScubaConfig]::TestOutputName('OutActionPlanFileName', $_) })]
         [string]
         $OutActionPlanFileName = [ScubaConfig]::ScubaDefault('DefaultOutActionPlanFileName'),
 

@@ -192,6 +192,48 @@ InModuleScope Orchestrator {
                 {Invoke-SCuBACached @SplatParams} | Should -Throw
             }
         }
+
+        Context 'When validating the output name parameters' {
+            BeforeEach {
+                Mock Repair-ScubaGearJson {
+                    @{
+                        JsonObject = @{
+                            report_uuid = '00000000-0000-0000-0000-000000000000'
+                            Raw = @{ report_uuid = '00000000-0000-0000-0000-000000000000' }
+                        }
+                        RepairedJson = $false
+                    }
+                }
+                Mock Invoke-Connection { @{ ProdAuthFailed = @() } }
+            }
+            It 'Rejects <ParamName> given <InvalidName>' -ForEach @(
+                foreach ($ParamName in @(
+                        'OutProviderFileName', 'OutRegoFileName', 'OutReportName',
+                        'OutJsonFileName', 'OutCsvFileName', 'OutActionPlanFileName'
+                    )) {
+                    foreach ($InvalidName in @('..\evil', 'sub/name', 'C:\evil', 'report.html')) {
+                        @{ ParamName = $ParamName; InvalidName = $InvalidName }
+                    }
+                }
+            ) {
+                $SplatParams = @{
+                    ProductNames = 'aad'
+                    Quiet = $true
+                    SilenceBODWarnings = $true
+                }
+                $SplatParams[$ParamName] = $InvalidName
+                {Invoke-SCuBACached @SplatParams} | Should -Throw -ExpectedMessage "*is not a valid value for $ParamName*"
+            }
+            It 'Given a valid -OutJsonFileName should not throw' {
+                $SplatParams = @{
+                    ProductNames = 'aad'
+                    Quiet = $true
+                    SilenceBODWarnings = $true
+                    OutJsonFileName = 'ScubaResults'
+                }
+                {Invoke-SCuBACached @SplatParams} | Should -Not -Throw
+            }
+        }
     }
 }
 

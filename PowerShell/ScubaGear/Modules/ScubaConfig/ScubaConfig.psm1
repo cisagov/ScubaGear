@@ -783,6 +783,19 @@ class ScubaConfig {
         return [ScubaConfig]::_ConfigSchema.properties.M365Environment.enum
     }
 
+    # Returns true when a value is valid for an output file or folder name parameter.
+    # The pattern is read from the configuration schema so that command line parameters
+    # accept exactly the same values as configuration files. The value is used to build a
+    # path inside the output folder, so any value with a path would escape that folder.
+    static [bool] TestOutputName([string]$PropertyName, [string]$Value) {
+        [ScubaConfig]::InitializeValidator()
+        $Pattern = [ScubaConfig]::_ConfigSchema.properties.$PropertyName.pattern
+        if ($Value -notmatch $Pattern) {
+            throw "'$Value' is not a valid value for $PropertyName. It must match the pattern '$Pattern'. Supply a name only, not a path."
+        }
+        return $true
+    }
+
     # Returns the default Scuba GitHub URL from the configuration schema.
     static [string] GetScubaGitHubUrl() {
         return [ScubaConfig]::ScubaDefault('DefaultScubaGitHubUrl')
