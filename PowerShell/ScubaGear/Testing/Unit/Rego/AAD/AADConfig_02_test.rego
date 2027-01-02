@@ -6,6 +6,31 @@ import data.utils.report.CheckedSkippedDetails
 import data.utils.key.TestResult
 
 
+NearMissHeading := "<br/><br/><strong>Near miss: </strong> "
+
+AnalyzerLink := concat("", [
+    "<a href=\"https://github.com/cisagov/ScubaGear/blob/main/docs/configuration/scubaconfiganalyzer.md\" ",
+    "target=\"_blank\">Run the Start-SCuBAConfigAnalyzer cmdlet</a> ",
+    "and import your ScubaResults JSON file to determine which specific exclusions to add to the configuration file."
+])
+
+# The analyzer link is only added when exclusions are missing from the config file
+AnalyzerSuffix(message) := $". {AnalyzerLink}" if contains(message, "config file")
+
+AnalyzerSuffix(message) := "" if not contains(message, "config file")
+
+# Expected details with a near miss after the policy count
+NearMiss(details, message) := concat("", [
+    replace(details, "meet(s) all requirements.", $"meet(s) all requirements. {NearMissHeading}{message}."),
+    AnalyzerSuffix(message),
+])
+
+# MS.AAD.2.4v1 lists near misses after the rest of its details
+AppendedNearMiss(details, message) := $"{details}{NearMissHeading}{message}{AnalyzerSuffix(message)}"
+
+# Adds the near miss for a second policy in front of an existing exclusion near miss
+WithEarlierNearMiss(details, message) := replace(details, NearMissHeading, $"{NearMissHeading}{message}; ")
+
 #
 # Policy MS.AAD.2.1v2
 #--
@@ -294,7 +319,11 @@ test_IncludeApplications_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all cloud apps included",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_IncludeUsers_Incorrect_V1 if {
@@ -304,7 +333,11 @@ test_IncludeUsers_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all users included",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_ExcludeUsers_Incorrect_V1 if {
@@ -334,7 +367,11 @@ test_ExcludeRoles_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: no excluded directory roles",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_BuiltInControls_Incorrect_V1 if {
@@ -344,7 +381,11 @@ test_BuiltInControls_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: require risk remediation grant",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 # The previous block-based policy no longer satisfies the baseline
@@ -355,7 +396,11 @@ test_BlockBuiltInControl_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: require risk remediation grant",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_NoAuthenticationStrength_Incorrect_V1 if {
@@ -365,7 +410,11 @@ test_NoAuthenticationStrength_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 # The primary policy requires phishing-resistant MFA, general MFA strengths do not satisfy it
@@ -377,7 +426,11 @@ test_MFAAuthenticationStrength_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_MixedAuthenticationStrength_Incorrect_V1 if {
@@ -388,7 +441,11 @@ test_MixedAuthenticationStrength_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_OperatorOr_Incorrect_V1 if {
@@ -398,7 +455,11 @@ test_OperatorOr_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: AND between grant controls",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_NoOperator_Incorrect_V1 if {
@@ -408,7 +469,11 @@ test_NoOperator_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: AND between grant controls",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_SignInRiskLevelsSet_Incorrect_V1 if {
@@ -418,7 +483,11 @@ test_SignInRiskLevelsSet_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: no sign-in risk levels",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_SignInRiskLevelsNull_Correct_V1 if {
@@ -445,7 +514,15 @@ test_NoSessionControls_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [ConditionalAccessPolicies]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        concat("", [
+            "Test Policy is missing: external guest users excluded, medium user risk level, require risk ",
+            "remediation grant, AND between grant controls, no sign-in risk levels, sign-in frequency set to ",
+            "every time",
+        ]),
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_SignInFrequencyNotEnabled_Incorrect_V1 if {
@@ -455,7 +532,11 @@ test_SignInFrequencyNotEnabled_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_SignInFrequencyTimeBased_Incorrect_V1 if {
@@ -465,7 +546,11 @@ test_SignInFrequencyTimeBased_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_State_Incorrect_V1 if {
@@ -475,7 +560,11 @@ test_State_Incorrect_V1 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: policy state set to On",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_UserRiskLevels_Incorrect if {
@@ -496,7 +585,11 @@ test_UserRiskLevelsHighOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: medium user risk level",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_UserRiskLevelsMediumOnly_Incorrect if {
@@ -506,7 +599,11 @@ test_UserRiskLevelsMediumOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: high user risk level",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_UserRiskLevelsSeparatePolicies_Incorrect if {
@@ -518,7 +615,11 @@ test_UserRiskLevelsSeparatePolicies_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [HighCAP, MediumCAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: high user risk level; Test Policy is missing: medium user risk level",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_UserRiskLevelsExtra_Correct if {
@@ -563,7 +664,11 @@ test_ExternalGuestsNotExcluded_Incorrect_V2 if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: external guest users excluded",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_ExternalGuestsPartiallyExcluded_Incorrect if {
@@ -577,7 +682,11 @@ test_ExternalGuestsPartiallyExcluded_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: external guest users excluded",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 # Excluding guests from only selected external organizations leaves other organizations in scope
@@ -595,7 +704,11 @@ test_ExternalGuestsExcludedEnumeratedTenants_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: external guest users excluded",
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_ExternalGuestsExcludedNoExempt_Correct_V2 if {
@@ -854,7 +967,11 @@ test_PasswordlessSignInRisk_UnexemptedWithOtherFailure_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: medium sign-in risk level (user exclusions also not in the config file)",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_ApplicationNoExempt_Incorrect if {
@@ -888,7 +1005,11 @@ test_PasswordlessSignInRisk_IncludeApplications_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: all cloud apps included",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_IncludeUsers_Incorrect if {
@@ -898,7 +1019,11 @@ test_PasswordlessSignInRisk_IncludeUsers_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: all users included",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_ExcludeRoles_Incorrect if {
@@ -908,7 +1033,11 @@ test_PasswordlessSignInRisk_ExcludeRoles_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: no excluded directory roles",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_OnlyHighRisk_Incorrect if {
@@ -918,7 +1047,11 @@ test_PasswordlessSignInRisk_OnlyHighRisk_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: medium sign-in risk level",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_OnlyMediumRisk_Incorrect if {
@@ -928,7 +1061,11 @@ test_PasswordlessSignInRisk_OnlyMediumRisk_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: high sign-in risk level",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_NoSignInFrequency_Incorrect if {
@@ -937,7 +1074,11 @@ test_PasswordlessSignInRisk_NoSignInFrequency_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_TimeBasedSignInFrequency_Incorrect if {
@@ -947,7 +1088,11 @@ test_PasswordlessSignInRisk_TimeBasedSignInFrequency_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_SignInFrequencyDisabled_Incorrect if {
@@ -957,7 +1102,11 @@ test_PasswordlessSignInRisk_SignInFrequencyDisabled_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_GeneralMFAStrength_Incorrect if {
@@ -968,7 +1117,11 @@ test_PasswordlessSignInRisk_GeneralMFAStrength_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_BlockOnly_Incorrect if {
@@ -979,7 +1132,11 @@ test_PasswordlessSignInRisk_BlockOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_State_Incorrect if {
@@ -988,7 +1145,11 @@ test_PasswordlessSignInRisk_State_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: policy state set to On",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 }
 
 test_PasswordlessSignInRisk_NoLicense_Incorrect if {
@@ -1120,7 +1281,11 @@ test_PasswordSignInRisk_ExclusionNoExempt_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy would pass if the config file is updated to include: group exclusions",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_ExcludedUserNotTargeted_Incorrect if {
@@ -1154,7 +1319,11 @@ test_PasswordSignInRisk_PasswordlessExclusionNotInConfigNotTargeted_Incorrect if
                         with input.scuba_config.Aad["MS.AAD.2.3v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.3v2"].CapExclusions.Users as [SignInRiskUserA]
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskNearMissStr("user exclusions"), false) == true
+    Expected := WithEarlierNearMiss(
+        SignInRiskNearMissStr("user exclusions"),
+        "Password Policy is missing: all users included, phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
 
     ReportDetailStr := SignInRiskNotTargetedStr(
         "1 conditional access policy(s) found that meet(s) all requirements:<br/>Password Policy",
@@ -1174,7 +1343,11 @@ test_PasswordSignInRisk_PasswordlessExclusionNotInConfigTargeted_Correct if {
     Output := aad.tests with input.conditional_access_policies as [PasswordlessCAP, PasswordCAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskNearMissStr("user exclusions, group exclusions"), false) == true
+    Expected := WithEarlierNearMiss(
+        SignInRiskNearMissStr("user exclusions, group exclusions"),
+        "Password Policy is missing: all users included, phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
     TestResult("MS.AAD.2.4v1", Output, SignInRiskPassedStr("Password Policy"), true) == true
 }
 
@@ -1192,7 +1365,11 @@ test_PasswordSignInRisk_NoPolicy_Incorrect if {
         SignInRiskGroupA,
         SignInRiskGroupA
     )
-    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+    Expected := AppendedNearMiss(
+        ReportDetailStr,
+        "Test Policy is missing: MFA grant control (group exclusions also not in the config file)",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 SignInRiskNotRequiredStr := concat("", [
@@ -1224,7 +1401,11 @@ test_PasswordSignInRisk_PasswordlessPolicyInvalid_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Test Policy is missing: policy state set to On, MFA grant control",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 SignInRiskNoPasswordlessStr := concat("", [
@@ -1241,7 +1422,11 @@ test_PasswordSignInRisk_NoPasswordlessPolicy_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [PasswordCAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: all users included, phishing-resistant MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
     TestResult("MS.AAD.2.4v1", Output, SignInRiskNoPasswordlessStr, false) == true
 }
 
@@ -1258,7 +1443,14 @@ test_PasswordSignInRisk_PasswordlessReportOnly_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.3v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.3v2"].CapExclusions.Users as [SignInRiskUserA]
 
-    TestResult("MS.AAD.2.3v2", Output, SignInRiskFailedStr, false) == true
+    Expected := NearMiss(
+        SignInRiskFailedStr,
+        concat("", [
+            "Password Policy is missing: all users included, phishing-resistant MFA authentication strength; Test",
+            " Policy is missing: policy state set to On",
+        ]),
+    )
+    TestResult("MS.AAD.2.3v2", Output, Expected, false) == true
     TestResult("MS.AAD.2.4v1", Output, SignInRiskNoPasswordlessStr, false) == true
 }
 
@@ -1297,7 +1489,14 @@ test_PasswordSignInRisk_ExcludedFromAllPasswordlessPolicies_Incorrect if {
         SignInRiskGroupA,
         SignInRiskGroupA
     )
-    TestResult("MS.AAD.2.4v1", Output, ReportDetailStr, false) == true
+    Expected := AppendedNearMiss(
+        ReportDetailStr,
+        concat("", [
+            "Passwordless Policy A is missing: MFA grant control (group exclusions also not in the config file); ",
+            "Passwordless Policy B is missing: MFA grant control (group exclusions also not in the config file)",
+        ]),
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_NoPolicies_Incorrect if {
@@ -1322,7 +1521,11 @@ test_PasswordSignInRisk_PhishingResistantOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: MFA grant control",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_BlockOnly_Incorrect if {
@@ -1333,7 +1536,11 @@ test_PasswordSignInRisk_BlockOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: MFA grant control",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_OnlyHighRisk_Incorrect if {
@@ -1343,7 +1550,11 @@ test_PasswordSignInRisk_OnlyHighRisk_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: medium sign-in risk level",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_OnlyMediumRisk_Incorrect if {
@@ -1353,7 +1564,11 @@ test_PasswordSignInRisk_OnlyMediumRisk_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: high sign-in risk level",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_NoSignInFrequency_Incorrect if {
@@ -1362,7 +1577,11 @@ test_PasswordSignInRisk_NoSignInFrequency_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_TimeBasedSignInFrequency_Incorrect if {
@@ -1372,7 +1591,11 @@ test_PasswordSignInRisk_TimeBasedSignInFrequency_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_NoUsersTargeted_Incorrect if {
@@ -1382,7 +1605,11 @@ test_PasswordSignInRisk_NoUsersTargeted_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: users or groups included",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_IncludeNone_Incorrect if {
@@ -1393,7 +1620,11 @@ test_PasswordSignInRisk_IncludeNone_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: users or groups included",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_IncludeApplications_Incorrect if {
@@ -1403,7 +1634,11 @@ test_PasswordSignInRisk_IncludeApplications_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: all cloud apps included",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_ExcludeRoles_Incorrect if {
@@ -1413,7 +1648,11 @@ test_PasswordSignInRisk_ExcludeRoles_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: no excluded directory roles",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_State_Incorrect if {
@@ -1422,7 +1661,11 @@ test_PasswordSignInRisk_State_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.4v1", Output, SignInRiskFailedStr, false) == true
+    Expected := AppendedNearMiss(
+        SignInRiskFailedStr,
+        "Password Policy is missing: policy state set to On",
+    )
+    TestResult("MS.AAD.2.4v1", Output, Expected, false) == true
 }
 
 test_PasswordSignInRisk_NoLicense_Incorrect if {
@@ -1789,7 +2032,11 @@ test_NoMFAPolicy_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_ExemptUserNotTargeted_Incorrect if {
@@ -2002,7 +2249,11 @@ test_ExternalGuestsNotExcludedAllUsers_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: external guest users excluded",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 # The guest exclusion is only available when all users are included
@@ -2041,7 +2292,11 @@ test_PhishingResistantStrengthOnly_Incorrect if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_NoAuthenticationStrength_Incorrect_V2 if {
@@ -2053,7 +2308,11 @@ test_NoAuthenticationStrength_Incorrect_V2 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: MFA authentication strength",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_BlockBuiltInControl_Incorrect_V2 if {
@@ -2065,7 +2324,11 @@ test_BlockBuiltInControl_Incorrect_V2 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: require risk remediation grant",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_OperatorOr_Incorrect_V2 if {
@@ -2077,7 +2340,11 @@ test_OperatorOr_Incorrect_V2 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: AND between grant controls",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_SignInRiskLevelsSet_Incorrect_V2 if {
@@ -2089,7 +2356,11 @@ test_SignInRiskLevelsSet_Incorrect_V2 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: no sign-in risk levels",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_SignInFrequencyTimeBased_Incorrect_V2 if {
@@ -2101,7 +2372,11 @@ test_SignInFrequencyTimeBased_Incorrect_V2 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: sign-in frequency set to every time",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_IncludeApplications_Incorrect_V3 if {
@@ -2113,7 +2388,11 @@ test_IncludeApplications_Incorrect_V3 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all cloud apps included",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_State_Incorrect_V3 if {
@@ -2125,7 +2404,11 @@ test_State_Incorrect_V3 if {
                         with input.scuba_config.Aad["MS.AAD.2.1v2"] as ScubaConfig
                         with input.scuba_config.Aad["MS.AAD.2.1v2"].CapExclusions.Users as [ExemptUser]
 
-    TestResult("MS.AAD.2.5v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: policy state set to On",
+    )
+    TestResult("MS.AAD.2.5v1", Output, Expected, false) == true
 }
 
 test_ServicePlans_Incorrect_V2 if {
@@ -2274,7 +2557,11 @@ test_GuestBlockNoGuestsTargeted_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all external guest users included",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockMissingGuestType_Incorrect if {
@@ -2286,7 +2573,11 @@ test_GuestBlockMissingGuestType_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all external guest users included",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 # Guests from only selected external organizations leave other organizations uncovered
@@ -2301,7 +2592,11 @@ test_GuestBlockEnumeratedTenants_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all external guest users included",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 # Both risk levels must be selected in the same policy, as in MS.AAD.2.1v2
@@ -2311,7 +2606,11 @@ test_GuestBlockHighOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: medium user risk level",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockMediumOnly_Incorrect if {
@@ -2320,7 +2619,11 @@ test_GuestBlockMediumOnly_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: high user risk level",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockRiskRemediation_Incorrect if {
@@ -2331,7 +2634,11 @@ test_GuestBlockRiskRemediation_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: block access grant",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockSignInRiskSet_Incorrect if {
@@ -2340,7 +2647,11 @@ test_GuestBlockSignInRiskSet_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: no sign-in risk levels",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockIncludeApplications_Incorrect if {
@@ -2351,7 +2662,11 @@ test_GuestBlockIncludeApplications_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: all cloud apps included",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockExcludeRoles_Incorrect if {
@@ -2362,7 +2677,11 @@ test_GuestBlockExcludeRoles_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: no excluded directory roles",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockState_Incorrect if {
@@ -2371,7 +2690,11 @@ test_GuestBlockState_Incorrect if {
     Output := aad.tests with input.conditional_access_policies as [CAP]
                         with input.service_plans as ServicePlans
 
-    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+    Expected := NearMiss(
+        NoPolicyDetails,
+        "Test Policy is missing: policy state set to On",
+    )
+    TestResult("MS.AAD.2.6v1", Output, Expected, false) == true
 }
 
 test_GuestBlockUserExclusionNoExempt_Incorrect if {
@@ -2434,7 +2757,15 @@ test_P2CoverageGap_UserRiskNotMet_Warns if {
                         with input.service_plans as ServicePlans
                         with input.p2_license_coverage as {"EnabledMemberUsers": 28, "P2LicensedEnabledMemberUsers": 0}
 
-    TestResult("MS.AAD.2.1v2", Output, WithP2CoverageNote(NoPolicyDetails, 0, 28), false) == true
+    Expected := NearMiss(
+        WithP2CoverageNote(NoPolicyDetails, 0, 28),
+        concat("", [
+            "Test Policy is missing: external guest users excluded, medium user risk level, require risk ",
+            "remediation grant, AND between grant controls, no sign-in risk levels, sign-in frequency set to ",
+            "every time",
+        ]),
+    )
+    TestResult("MS.AAD.2.1v2", Output, Expected, false) == true
 }
 
 test_P2CoverageGap_SignInRisk_Warns if {
@@ -2518,3 +2849,38 @@ test_P2CoverageGap_NoP2License_OnlyLicenseWarning if {
     TestResult("MS.AAD.2.1v2", Output, ReportDetailStr, false) == true
 }
 
+
+#
+# Near misses for related policies that do not meet every requirement
+#--
+
+# The scenario from the issue: all users, high user risk only, block access
+test_NearMiss_ListsEveryMissingRequirement if {
+    CAP := json.patch(ConditionalAccessPolicies, [
+        {"op": "replace", "path": "Conditions/UserRiskLevels", "value": ["high"]},
+        {"op": "replace", "path": "Conditions/SignInRiskLevels", "value": []},
+        {"op": "replace", "path": "Conditions/Users/ExcludeGroups", "value": ["emergency-access"]}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.6v1", Output, NearMiss(NoPolicyDetails, concat("", [
+        "Test Policy is missing: medium user risk level ",
+        "(group exclusions also not in the config file)"
+    ])), false) == true
+}
+
+# A policy without a risk condition is not related to the risk controls
+test_NearMiss_UnrelatedPolicyNotListed if {
+    CAP := json.patch(ConditionalAccessPolicies, [
+        {"op": "replace", "path": "Conditions/UserRiskLevels", "value": []},
+        {"op": "replace", "path": "Conditions/SignInRiskLevels", "value": null}
+    ])
+
+    Output := aad.tests with input.conditional_access_policies as [CAP]
+                        with input.service_plans as ServicePlans
+
+    TestResult("MS.AAD.2.1v2", Output, NoPolicyDetails, false) == true
+    TestResult("MS.AAD.2.6v1", Output, NoPolicyDetails, false) == true
+}

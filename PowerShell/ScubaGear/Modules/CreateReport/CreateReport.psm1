@@ -377,6 +377,7 @@ function New-Report {
                     "Result"= $Result.DisplayString
                     "Criticality"=if ($Control.Deleted -or $Control.MalformedDescription) {"-"} else {$Test.Criticality}
                     "Details"= $Result.Details
+                    "NearMisses"=@($Test.NearMisses)
                     "OmittedEvaluationResult"="N/A"
                     "OmittedEvaluationDetails"="N/A"
                     "IncorrectResult"="N/A"

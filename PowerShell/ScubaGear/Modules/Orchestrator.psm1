@@ -1358,6 +1358,8 @@ function ConvertTo-ResultsCsv {
                     foreach ($Control in $Group.Controls) {
                         $Control.Requirement = Format-PlainText -RawString $Control.Requirement
                         $Control.Details = Format-PlainText -RawString $Control.Details
+                        # NearMisses is a list of objects, which has no meaningful CSV form
+                        $Control.PSObject.Properties.Remove('NearMisses')
                         $ScubaResultsCsv += $Control
                         if ($Control.Result -eq "Fail") {
                             # Add blank fields where users can document reasons for failures and timelines

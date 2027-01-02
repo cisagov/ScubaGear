@@ -23,7 +23,6 @@ import data.utils.aad.AgentLicenses
 import data.utils.aad.LicenseDataAvailable
 import data.utils.aad.IsPhishingResistantMFA
 import data.utils.aad.IsGeneralMFA
-import data.utils.aad.IsMediumAndHighSignInRisk
 import data.utils.aad.IsSignInFrequencyEveryTime
 import data.utils.aad.CAPLINK
 import data.utils.aad.DomainReportDetails
@@ -33,6 +32,8 @@ import data.utils.aad.EnsureTrimmedArray
 import data.utils.aad.CapEval
 import data.utils.aad.CapNearMissDetails
 import data.utils.aad.NearMissAnalyzerDetails
+import data.utils.aad.CapMissingLabels
+import data.utils.aad.CapPartialMiss
 
 
 #############
@@ -180,29 +181,68 @@ OtherGuestExclusionsFullyExempt(Policy, PolicyID) := true if {
     count(OtherTypes - Allowed) == 0
 }
 
-# If policy matches basic conditions, special conditions,
-# & all exclusions are intentional, save the policy name
-RemediateUserRiskBaseCheck(policy) if {
-    ### Common checks for conditional access policies
-    ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
-    ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
-    Count(policy.Conditions.Users.ExcludeRoles) == 0
-    policy.State == "enabled"
-    ###
+# Boolean forms of the conditions, so that requirement lists are defined when a condition is not met
+default HasUserRisk(_, _) := false
 
-    ### Conditional access checks specific to this policy
-    ExcludesExternalGuestUsers(policy)
-    TargetsHighAndMediumUserRisk(policy)
-    "riskRemediation" in policy.GrantControls.BuiltInControls
-    # riskRemediation must be paired with a phishing-resistant authentication strength using AND
-    IsPhishingResistantMFA(policy) == true
-    policy.GrantControls.Operator == "AND"
-    # Microsoft recommends separate policies for user risk and sign-in risk
-    NoSignInRiskLevels(policy)
-    policy.SessionControls.SignInFrequency.IsEnabled == true
-    policy.SessionControls.SignInFrequency.FrequencyInterval == "everyTime"
-    ###
+HasUserRisk(policy, level) if level in policy.Conditions.UserRiskLevels
+
+default HasSignInRisk(_, _) := false
+
+HasSignInRisk(policy, level) if level in policy.Conditions.SignInRiskLevels
+
+default HasGrant(_, _) := false
+
+HasGrant(policy, control) if control in policy.GrantControls.BuiltInControls
+
+default UsesAndOperator(_) := false
+
+UsesAndOperator(policy) if policy.GrantControls.Operator == "AND"
+
+default LacksSignInRisk(_) := false
+
+LacksSignInRisk(policy) if NoSignInRiskLevels(policy)
+
+default ExternalGuestsAreExcluded(_) := false
+
+ExternalGuestsAreExcluded(policy) if ExcludesExternalGuestUsers(policy)
+
+# Policies that are related to a risk control, whether or not they meet it
+TargetsUserRisk(policy) if {
+    some level in {"high", "medium"}
+    HasUserRisk(policy, level)
 }
+
+TargetsSignInRisk(policy) if {
+    some level in {"high", "medium"}
+    HasSignInRisk(policy, level)
+}
+
+# Each requirement is labelled so a near miss can name what a policy is missing
+RemediateUserRiskRequirements(policy) := [
+    {"label": "all users included", "ok": ContainsValue(policy.Conditions.Users.IncludeUsers, "All")},
+    {"label": "all cloud apps included", "ok": ContainsValue(policy.Conditions.Applications.IncludeApplications, "All")},
+    {"label": "no excluded directory roles", "ok": Count(policy.Conditions.Users.ExcludeRoles) == 0},
+    {"label": "policy state set to On", "ok": policy.State == "enabled"},
+    {"label": "external guest users excluded", "ok": ExternalGuestsAreExcluded(policy)},
+    {"label": "high user risk level", "ok": HasUserRisk(policy, "high")},
+    {"label": "medium user risk level", "ok": HasUserRisk(policy, "medium")},
+    {"label": "require risk remediation grant", "ok": HasGrant(policy, "riskRemediation")},
+    {"label": "phishing-resistant MFA authentication strength", "ok": IsPhishingResistantMFA(policy)},
+    {"label": "AND between grant controls", "ok": UsesAndOperator(policy)},
+    {"label": "no sign-in risk levels", "ok": LacksSignInRisk(policy)},
+    {"label": "sign-in frequency set to every time", "ok": IsSignInFrequencyEveryTime(policy)},
+]
+
+RemediateUserRiskBaseCheck(policy) if {
+    count(CapMissingLabels(RemediateUserRiskRequirements(policy))) == 0
+}
+
+RemediateUserRiskExclusionChecks(policy) := [
+    {"label": "user exclusions", "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
+    {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
+    {"label": "app exclusions", "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
+    {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
+]
 
 NoSignInRiskLevels(policy) if {
     policy.Conditions.SignInRiskLevels == null
@@ -216,18 +256,12 @@ NoSignInRiskLevels(policy) if {
     not "SignInRiskLevels" in object.keys(policy.Conditions)
 }
 
-# Only match policies with user and group exclusions per the confile file.
-# The external guest user types must be excluded (see ExcludesExternalGuestUsers) and need no config
-# exemption, because "Require risk remediation" is not supported for them (see MS.AAD.2.6v1).
-RemediateUserRiskEval(policy) := result if {
-    checks := [
-        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
-        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
-        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
-        {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.1v2")},
-    ]
-    result := CapEval(RemediateUserRiskBaseCheck(policy), checks)
-}
+# Exclusions are checked against the config file. The external guest user types must be excluded (see
+# ExcludesExternalGuestUsers) and need no config exemption.
+RemediateUserRiskEval(policy) := CapEval(
+    RemediateUserRiskBaseCheck(policy),
+    RemediateUserRiskExclusionChecks(policy),
+)
 
 # Evaluate each conditional access policy to see if any meet the conditions
 RemediateUserRisk contains CAPolicy.DisplayName if {
@@ -244,6 +278,17 @@ RemediateUserRiskNeedsConfigUpdate contains {
     some CAPolicy in input.conditional_access_policies
     eval := RemediateUserRiskEval(CAPolicy)
     eval.status == "near_miss"
+}
+
+# Related policies that are missing requirements
+RemediateUserRiskNeedsConfigUpdate contains miss if {
+    some CAPolicy in input.conditional_access_policies
+    TargetsUserRisk(CAPolicy)
+    miss := CapPartialMiss(
+        CAPolicy.DisplayName,
+        RemediateUserRiskRequirements(CAPolicy),
+        RemediateUserRiskExclusionChecks(CAPolicy),
+    )
 }
 
 # Pass if at least 1 policy meets all conditions & has correct
@@ -303,20 +348,28 @@ tests contains {
 
 # If policy matches basic conditions & special conditions, the exclusions
 # are checked separately
-PasswordlessSignInRiskBaseCheck(policy) if {
-    ### Common checks for conditional access policies
-    ContainsValue(policy.Conditions.Users.IncludeUsers, "All") == true
-    ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
-    Count(policy.Conditions.Users.ExcludeRoles) == 0
-    policy.State == "enabled"
-    ###
+# Each requirement is labelled so a near miss can name what a policy is missing
+PasswordlessSignInRiskRequirements(policy) := [
+    {"label": "all users included", "ok": ContainsValue(policy.Conditions.Users.IncludeUsers, "All")},
+    {"label": "all cloud apps included", "ok": ContainsValue(policy.Conditions.Applications.IncludeApplications, "All")},
+    {"label": "no excluded directory roles", "ok": Count(policy.Conditions.Users.ExcludeRoles) == 0},
+    {"label": "policy state set to On", "ok": policy.State == "enabled"},
+    {"label": "medium sign-in risk level", "ok": HasSignInRisk(policy, "medium")},
+    {"label": "high sign-in risk level", "ok": HasSignInRisk(policy, "high")},
+    {"label": "phishing-resistant MFA authentication strength", "ok": IsPhishingResistantMFA(policy)},
+    {"label": "sign-in frequency set to every time", "ok": IsSignInFrequencyEveryTime(policy)},
+]
 
-    ### Conditional access checks specific to this policy
-    IsMediumAndHighSignInRisk(policy) == true
-    IsPhishingResistantMFA(policy) == true
-    IsSignInFrequencyEveryTime(policy) == true
-    ###
+PasswordlessSignInRiskBaseCheck(policy) if {
+    count(CapMissingLabels(PasswordlessSignInRiskRequirements(policy))) == 0
 }
+
+PasswordlessSignInRiskExclusionChecks(policy) := [
+    {"label": "user exclusions", "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
+    {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
+    {"label": "app exclusions", "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
+    {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
+]
 
 # Exclusions are not checked against the config file when selecting candidate
 # policies so the users excluded from a policy that would otherwise meet this
@@ -328,16 +381,10 @@ PasswordlessCandidatePolicies contains CAPolicy if {
     PasswordlessSignInRiskBaseCheck(CAPolicy)
 }
 
-# Only match policies with user and group exclusions per the confile file
-PasswordlessSignInRiskEval(policy) := result if {
-    checks := [
-        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
-        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
-        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
-        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.3v2")},
-    ]
-    result := CapEval(PasswordlessSignInRiskBaseCheck(policy), checks)
-}
+PasswordlessSignInRiskEval(policy) := CapEval(
+    PasswordlessSignInRiskBaseCheck(policy),
+    PasswordlessSignInRiskExclusionChecks(policy),
+)
 
 # Evaluate each conditional access policy to see if any meet the conditions
 PasswordlessSignInRiskPolicies contains CAPolicy if {
@@ -358,6 +405,17 @@ PasswordlessSignInRiskNeedsConfigUpdate contains {
     some CAPolicy in input.conditional_access_policies
     eval := PasswordlessSignInRiskEval(CAPolicy)
     eval.status == "near_miss"
+}
+
+# Related policies that are missing requirements
+PasswordlessSignInRiskNeedsConfigUpdate contains miss if {
+    some CAPolicy in input.conditional_access_policies
+    TargetsSignInRisk(CAPolicy)
+    miss := CapPartialMiss(
+        CAPolicy.DisplayName,
+        PasswordlessSignInRiskRequirements(CAPolicy),
+        PasswordlessSignInRiskExclusionChecks(CAPolicy),
+    )
 }
 
 # Pass if at least 1 policy meets all conditions & has correct
@@ -399,30 +457,59 @@ tests contains {
 # MS.AAD.2.4v1
 #--
 
-# If policy matches basic conditions, special conditions,
-# & all exclusions are intentional, save the policy
+# Each requirement is labelled so a near miss can name what a policy is missing
+PasswordSignInRiskRequirements(policy) := [
+    {"label": "all cloud apps included", "ok": ContainsValue(policy.Conditions.Applications.IncludeApplications, "All")},
+    {"label": "no excluded directory roles", "ok": Count(policy.Conditions.Users.ExcludeRoles) == 0},
+    {"label": "policy state set to On", "ok": policy.State == "enabled"},
+    {"label": "users or groups included", "ok": HasIncludedUsersOrGroups(policy)},
+    {"label": "medium sign-in risk level", "ok": HasSignInRisk(policy, "medium")},
+    {"label": "high sign-in risk level", "ok": HasSignInRisk(policy, "high")},
+    {"label": "MFA grant control", "ok": IsGeneralMFA(policy)},
+    {"label": "sign-in frequency set to every time", "ok": IsSignInFrequencyEveryTime(policy)},
+]
+
+PasswordSignInRiskBaseCheck(policy) if {
+    count(CapMissingLabels(PasswordSignInRiskRequirements(policy))) == 0
+}
+
+PasswordSignInRiskExclusionChecks(policy) := [
+    {"label": "user exclusions", "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.4v1")},
+    {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.4v1")},
+    {"label": "app exclusions", "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.4v1")},
+    {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.4v1")},
+]
+
+PasswordSignInRiskEval(policy) := CapEval(
+    PasswordSignInRiskBaseCheck(policy),
+    PasswordSignInRiskExclusionChecks(policy),
+)
+
 PasswordSignInRiskPolicies contains CAPolicy if {
     some CAPolicy in input.conditional_access_policies
+    PasswordSignInRiskEval(CAPolicy).status == "pass"
+}
 
-    ### Common checks for conditional access policies
-    ContainsValue(CAPolicy.Conditions.Applications.IncludeApplications, "All") == true
-    Count(CAPolicy.Conditions.Users.ExcludeRoles) == 0
-    CAPolicy.State == "enabled"
-    ###
+PasswordSignInRiskNeedsConfigUpdate contains {
+    "PolicyName": CAPolicy.DisplayName,
+    "MissingExclusionTypes": eval.MissingExclusionTypes,
+} if {
+    not PasswordlessCoversAllUsers
+    some CAPolicy in input.conditional_access_policies
+    eval := PasswordSignInRiskEval(CAPolicy)
+    eval.status == "near_miss"
+}
 
-    ### Conditional access checks specific to this policy
-    # Must target at least one user or group
-    HasIncludedUsersOrGroups(CAPolicy) == true
-    IsMediumAndHighSignInRisk(CAPolicy) == true
-    IsGeneralMFA(CAPolicy) == true
-    IsSignInFrequencyEveryTime(CAPolicy) == true
-    ###
-
-    # Only match policies with user and group exclusions per the confile file
-    UserExclusionsFullyExempt(CAPolicy, "MS.AAD.2.4v1") == true
-    GroupExclusionsFullyExempt(CAPolicy, "MS.AAD.2.4v1") == true
-    AppExclusionsFullyExempt(CAPolicy, "MS.AAD.2.4v1") == true
-    GuestUserExclusionsFullyExempt(CAPolicy, "MS.AAD.2.4v1") == true
+# Related policies that are missing requirements
+PasswordSignInRiskNeedsConfigUpdate contains miss if {
+    not PasswordlessCoversAllUsers
+    some CAPolicy in input.conditional_access_policies
+    TargetsSignInRisk(CAPolicy)
+    miss := CapPartialMiss(
+        CAPolicy.DisplayName,
+        PasswordSignInRiskRequirements(CAPolicy),
+        PasswordSignInRiskExclusionChecks(CAPolicy),
+    )
 }
 
 HasIncludedUsersOrGroups(CAPolicy) := true if {
@@ -680,6 +767,10 @@ PasswordSignInRiskDetails(Policies, Uncovered) := ReportDetailsArrayLicenseWarni
     ]))
 } else := ReportDetailsArrayLicenseWarningCap(Policies, SignInRiskDescriptionStr)
 
+NearMissSuffix("") := ""
+
+NearMissSuffix(details) := $". {details}" if details != ""
+
 SignInRiskNotRequiredStr := "No users or groups are excluded from the MS.AAD.2.3v2 policy, so a separate policy for password users is not required"
 
 SignInRiskDescriptionStr := "conditional access policy(s) found that meet(s) all requirements"
@@ -714,9 +805,15 @@ tests contains {
     "Criticality": "Shall",
     "Commandlet": ["Get-MgBetaIdentityConditionalAccessPolicy"],
     "ActualValue": PasswordSignInRiskNames,
-    "ReportDetails": ReportDetailsWithP2Coverage(PasswordSignInRiskDetails(PasswordSignInRiskNames, UncoveredPasswordIds)),
+    "ReportDetails": ReportDetailsWithP2Coverage(concat("", [
+        PasswordSignInRiskDetails(PasswordSignInRiskNames, UncoveredPasswordIds),
+        NearMissReportDetails,
+        NearMissSuffix(NearMissAnalyzerDetails(NearMissReportDetails)),
+    ])),
+    "NearMisses": PasswordSignInRiskNeedsConfigUpdate,
     "RequirementMet": Status
 } if {
+    NearMissReportDetails := CapNearMissDetails(PasswordSignInRiskNames, PasswordSignInRiskNeedsConfigUpdate)
     Conditions := [
         Count(Aad2P2Licenses) > 0,
         PasswordSignInRiskRequirementMet == true,
@@ -773,43 +870,48 @@ ExternalGuestsExcludedWhenAllUsersIncluded(policy) if {
     ExcludesExternalGuestUsers(policy)
 }
 
-# If policy matches basic conditions, special conditions,
-# & all exclusions are intentional, save the policy name
-RemediateUserRiskMFABaseCheck(policy) if {
-    ### Common checks for conditional access policies
-    ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
-    Count(policy.Conditions.Users.ExcludeRoles) == 0
-    policy.State == "enabled"
-    ###
+default ExternalGuestsExcludedIfAllUsers(_) := false
 
-    ### Conditional access checks specific to this policy
-    # Must target at least one user or group. Whether the targeted users and groups cover the
-    # principals that require MFA is checked across all of the policies that meet this control.
-    HasIncludedUsersOrGroups(policy) == true
-    ExternalGuestsExcludedWhenAllUsersIncluded(policy)
-    TargetsHighAndMediumUserRisk(policy)
-    "riskRemediation" in policy.GrantControls.BuiltInControls
-    # riskRemediation must be paired with an MFA authentication strength using AND
+ExternalGuestsExcludedIfAllUsers(policy) if ExternalGuestsExcludedWhenAllUsersIncluded(policy)
+
+default HasMFAStrength(_) := false
+
+HasMFAStrength(policy) if {
     policy.GrantControls.AuthenticationStrength != null
     IsGeneralMFA(policy) == true
-    policy.GrantControls.Operator == "AND"
-    NoSignInRiskLevels(policy)
-    policy.SessionControls.SignInFrequency.IsEnabled == true
-    policy.SessionControls.SignInFrequency.FrequencyInterval == "everyTime"
-    ###
 }
 
-# Only match policies with user and group exclusions per the confile file.
-# The external guest user types must be excluded when All users is included, and need no config exemption.
-RemediateUserRiskMFAEval(policy) := result if {
-    checks := [
-        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-        {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
-    ]
-    result := CapEval(RemediateUserRiskMFABaseCheck(policy), checks)
+# Each requirement is labelled so a near miss can name what a policy is missing
+RemediateUserRiskMFARequirements(policy) := [
+    {"label": "all cloud apps included", "ok": ContainsValue(policy.Conditions.Applications.IncludeApplications, "All")},
+    {"label": "no excluded directory roles", "ok": Count(policy.Conditions.Users.ExcludeRoles) == 0},
+    {"label": "policy state set to On", "ok": policy.State == "enabled"},
+    {"label": "users or groups included", "ok": HasIncludedUsersOrGroups(policy)},
+    {"label": "external guest users excluded", "ok": ExternalGuestsExcludedIfAllUsers(policy)},
+    {"label": "high user risk level", "ok": HasUserRisk(policy, "high")},
+    {"label": "medium user risk level", "ok": HasUserRisk(policy, "medium")},
+    {"label": "require risk remediation grant", "ok": HasGrant(policy, "riskRemediation")},
+    {"label": "MFA authentication strength", "ok": HasMFAStrength(policy)},
+    {"label": "AND between grant controls", "ok": UsesAndOperator(policy)},
+    {"label": "no sign-in risk levels", "ok": LacksSignInRisk(policy)},
+    {"label": "sign-in frequency set to every time", "ok": IsSignInFrequencyEveryTime(policy)},
+]
+
+RemediateUserRiskMFABaseCheck(policy) if {
+    count(CapMissingLabels(RemediateUserRiskMFARequirements(policy))) == 0
 }
+
+RemediateUserRiskMFAExclusionChecks(policy) := [
+    {"label": "user exclusions", "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+    {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+    {"label": "app exclusions", "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+    {"label": "guest exclusions", "ok": OtherGuestExclusionsFullyExempt(policy, "MS.AAD.2.5v1")},
+]
+
+RemediateUserRiskMFAEval(policy) := CapEval(
+    RemediateUserRiskMFABaseCheck(policy),
+    RemediateUserRiskMFAExclusionChecks(policy),
+)
 
 # Evaluate each conditional access policy to see if any meet the conditions
 RemediateUserRiskMFAPolicies contains CAPolicy if {
@@ -899,6 +1001,17 @@ RemediateUserRiskMFANeedsConfigUpdate contains {
     eval.status == "near_miss"
 }
 
+# Related policies that are missing requirements
+RemediateUserRiskMFANeedsConfigUpdate contains miss if {
+    some CAPolicy in input.conditional_access_policies
+    TargetsUserRisk(CAPolicy)
+    miss := CapPartialMiss(
+        CAPolicy.DisplayName,
+        RemediateUserRiskMFARequirements(CAPolicy),
+        RemediateUserRiskMFAExclusionChecks(CAPolicy),
+    )
+}
+
 # First test is for the N/A case: no principal exempted from MS.AAD.2.1v2 requires MFA coverage
 tests contains {
     "PolicyId": PolicyId,
@@ -976,33 +1089,37 @@ TargetsAllGuestsAndExternalUsers(policy) if {
     lower(Guests.ExternalTenants.MembershipKind) == "all"
 }
 
-# If policy matches basic conditions, special conditions,
-# & all exclusions are intentional, save the policy name
+default TargetsAllExternalUsers(_) := false
+
+TargetsAllExternalUsers(policy) if TargetsAllGuestsAndExternalUsers(policy)
+
+# Each requirement is labelled so a near miss can name what a policy is missing
+BlockGuestUserRiskRequirements(policy) := [
+    {"label": "all cloud apps included", "ok": ContainsValue(policy.Conditions.Applications.IncludeApplications, "All")},
+    {"label": "no excluded directory roles", "ok": Count(policy.Conditions.Users.ExcludeRoles) == 0},
+    {"label": "policy state set to On", "ok": policy.State == "enabled"},
+    {"label": "all external guest users included", "ok": TargetsAllExternalUsers(policy)},
+    {"label": "high user risk level", "ok": HasUserRisk(policy, "high")},
+    {"label": "medium user risk level", "ok": HasUserRisk(policy, "medium")},
+    {"label": "block access grant", "ok": HasGrant(policy, "block")},
+    {"label": "no sign-in risk levels", "ok": LacksSignInRisk(policy)},
+]
+
 BlockGuestUserRiskBaseCheck(policy) if {
-    ### Common checks for conditional access policies
-    ContainsValue(policy.Conditions.Applications.IncludeApplications, "All") == true
-    Count(policy.Conditions.Users.ExcludeRoles) == 0
-    policy.State == "enabled"
-    ###
-
-    ### Conditional access checks specific to this policy
-    TargetsAllGuestsAndExternalUsers(policy)
-    TargetsHighAndMediumUserRisk(policy)
-    "block" in policy.GrantControls.BuiltInControls
-    NoSignInRiskLevels(policy)
-    ###
+    count(CapMissingLabels(BlockGuestUserRiskRequirements(policy))) == 0
 }
 
-# Only match policies with user and group exclusions per the confile file
-BlockGuestUserRiskEval(policy) := result if {
-    checks := [
-        {"label": "user exclusions",  "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
-        {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
-        {"label": "app exclusions",   "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
-        {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
-    ]
-    result := CapEval(BlockGuestUserRiskBaseCheck(policy), checks)
-}
+BlockGuestUserRiskExclusionChecks(policy) := [
+    {"label": "user exclusions", "ok": UserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+    {"label": "group exclusions", "ok": GroupExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+    {"label": "app exclusions", "ok": AppExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+    {"label": "guest exclusions", "ok": GuestUserExclusionsFullyExempt(policy, "MS.AAD.2.6v1")},
+]
+
+BlockGuestUserRiskEval(policy) := CapEval(
+    BlockGuestUserRiskBaseCheck(policy),
+    BlockGuestUserRiskExclusionChecks(policy),
+)
 
 # Evaluate each conditional access policy to see if any meet the conditions
 BlockGuestUserRisk contains CAPolicy.DisplayName if {
@@ -1019,6 +1136,17 @@ BlockGuestUserRiskNeedsConfigUpdate contains {
     some CAPolicy in input.conditional_access_policies
     eval := BlockGuestUserRiskEval(CAPolicy)
     eval.status == "near_miss"
+}
+
+# Related policies that are missing requirements
+BlockGuestUserRiskNeedsConfigUpdate contains miss if {
+    some CAPolicy in input.conditional_access_policies
+    TargetsUserRisk(CAPolicy)
+    miss := CapPartialMiss(
+        CAPolicy.DisplayName,
+        BlockGuestUserRiskRequirements(CAPolicy),
+        BlockGuestUserRiskExclusionChecks(CAPolicy),
+    )
 }
 
 # Pass if at least 1 policy meets all conditions & has correct licence.

@@ -74,6 +74,22 @@ InModuleScope Orchestrator {
             Should -Invoke -CommandName Format-PlainText -Exactly -Times 8
         }
 
+        It 'Leaves NearMisses out of the CSV' {
+            Mock -CommandName ConvertFrom-Json { @{
+                "Results"=[PSCustomObject]@{
+                    "AAD"=@(@{ "Controls"=@([PSCustomObject]@{
+                        "Requirement"="123"; "Details"="123"; "Result"="Pass"; "NearMisses"=@()
+                    }) })
+                }}
+            }
+            $script:CsvInput = @()
+            Mock -CommandName ConvertTo-Csv { $script:CsvInput += $InputObject; "" }
+            ConvertTo-ResultsCsv -ProductNames @("aad") -OutFolderPath "." -FullScubaResultsName "ScubaResults" `
+                -OutCsvFileName "ScubaResults" -OutActionPlanFileName "ActionPlan"
+            $script:CsvInput[0].PSObject.Properties.Name | Should -Contain "Result"
+            $script:CsvInput[0].PSObject.Properties.Name | Should -Not -Contain "NearMisses"
+        }
+
         It 'Handles file not found errors' {
             # Test to validate that a warning is printed if there is an error opening the ScubaResults file
             Mock -CommandName ConvertFrom-Json {}
