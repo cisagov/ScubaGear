@@ -443,13 +443,33 @@ CapEval(base_ok, checks) := {
     missing := CapMissingLabels(checks)
 }
 
+# A related policy that does not meet every requirement, with everything it is missing
+CapPartialMiss(name, requirements, checks) := {
+    "PolicyName": name,
+    "MissingRequirements": missing,
+    "MissingExclusionTypes": CapMissingLabels(checks),
+} if {
+    missing := CapMissingLabels(requirements)
+    count(missing) > 0
+}
+
+CapNearMissMessage(obj) := sprintf(
+    "%s is missing: %s%s",
+    [obj.PolicyName, concat(", ", obj.MissingRequirements), CapExclusionNote(obj.MissingExclusionTypes)],
+) if {
+    obj.MissingRequirements
+} else := sprintf(
+    "%s would pass if the config file is updated to include: %s",
+    [obj.PolicyName, concat(", ", obj.MissingExclusionTypes)],
+)
+
+CapExclusionNote(missing) := "" if {
+    count(missing) == 0
+} else := sprintf(" (%s also not in the config file)", [concat(", ", missing)])
+
 # Generates the near miss messages and returns them as a list of strings
-CapNearMissMessages(near_miss_objects) := [msg |
+CapNearMissMessages(near_miss_objects) := [CapNearMissMessage(obj) |
     some obj in near_miss_objects
-    msg := sprintf(
-        "%s would pass if the config file is updated to include: %s",
-        [obj.PolicyName, concat(", ", obj.MissingExclusionTypes)],
-    )
 ]
 
 # Returns an empty string for the near miss details because the check passed
@@ -483,6 +503,7 @@ ScubaAnalyzerDetails := Details if {
     Details := $"{Link} {Instructions}"
 }
 
+# The analyzer only helps with exclusions that are missing from the config file
 NearMissAnalyzerDetails(near_miss_details) := ScubaAnalyzerDetails if {
-    near_miss_details != ""
+    contains(near_miss_details, "config file")
 } else := ""
