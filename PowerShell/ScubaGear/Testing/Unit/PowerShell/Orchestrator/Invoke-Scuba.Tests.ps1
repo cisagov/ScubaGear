@@ -309,6 +309,35 @@ InModuleScope Orchestrator {
                 {Invoke-Scuba @SplatParams} | Should -Throw
             }
         }
+        Context 'When validating the output name parameters' {
+            It 'Rejects <ParamName> given <InvalidName>' -ForEach @(
+                foreach ($ParamName in @(
+                        'OutFolderName', 'OutProviderFileName', 'OutRegoFileName', 'OutReportName',
+                        'OutJsonFileName', 'OutCsvFileName', 'OutActionPlanFileName'
+                    )) {
+                    foreach ($InvalidName in @('..\evil', 'sub/name', 'C:\evil', 'report.html')) {
+                        @{ ParamName = $ParamName; InvalidName = $InvalidName }
+                    }
+                }
+            ) {
+                $SplatParams = @{
+                    ProductNames = 'aad'
+                    Quiet = $true
+                    SilenceBODWarnings = $true
+                }
+                $SplatParams[$ParamName] = $InvalidName
+                {Invoke-Scuba @SplatParams} | Should -Throw -ExpectedMessage "*is not a valid value for $ParamName*"
+            }
+            It 'Given a valid -OutJsonFileName should not throw' {
+                $SplatParams = @{
+                    ProductNames = 'aad'
+                    Quiet = $true
+                    SilenceBODWarnings = $true
+                    OutJsonFileName = 'my-results_2'
+                }
+                {Invoke-Scuba @SplatParams} | Should -Not -Throw
+            }
+        }
     }
 }
 AfterAll {
